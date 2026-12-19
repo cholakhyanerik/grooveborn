@@ -21,7 +21,9 @@ paths:
   release tag remotely, other lost-work git commands, deleting `.git`/roots/the working tree, and secrets or
   the owner's private details in what `git add/commit/push` records: file names (binary files too), added
   lines, the commit message (`-m`, `-F`, heredoc) and, for a push, every unpushed commit (`git log -p
-  @{u}..HEAD`). If git can't tell what is going out, the command is blocked.
+  @{u}..HEAD`). If git can't tell what is going out, the command is blocked. Secret files include Wrangler's
+  (`.dev.vars*`, `wrangler-account.json`, anything in `.wrangler/` or `node_modules/.cache/`); secret text
+  includes Cloudflare API tokens and OAuth tokens as Wrangler's config stores them.
   - Parsing: the whole command is tokenized once like a shell (quoted newlines stay inside an argument),
     line continuations are joined, PowerShell backslashes are path separators. Heredoc and here-string
     bodies are data unless the heredoc feeds a shell; `bash -lc`, `powershell -Command`, `cmd /c` and
@@ -33,6 +35,10 @@ paths:
 - `stop_check.py` (Stop): runs the tests when code changed, at most once per state of the tree (a hash of
   the changes is kept in `.git/claude-stop-check`); reminds once about unshipped work (`stop_hook_active`
   prevents loops). Its own timeout (240 s) stays below the hook's (300 s) so a slow run still reports.
+- `settings.json` denies Read on secrets: signing keys, `.env`, `store.env`, the private-patterns file, and
+  Wrangler's local state and login (`.wrangler/`, `node_modules/.cache/`, `.dev.vars*`, and its global config
+  in `~/.wrangler`, `%APPDATA%/xdg.config/.wrangler`, `~/.config/.wrangler`, `~/Library/Preferences/.wrangler`).
+  Wrangler reads them itself when it deploys; Claude never needs to.
 - Private details: `~/.claude/private-patterns.txt` (outside the repo, one literal per line, `#`
   comments; `GROOVEBORN_PRIVATE_PATTERNS` overrides the path). Never read it into the conversation,
   never copy it into the repo; `settings.json` denies Read on it.

@@ -157,6 +157,15 @@ def test_guard_allows_powershell(command):
         ("keys/id_ed25519", True),
         ("deploy/credentials.json", True),
         (".claude/settings.local.json", True),
+        ("web/.dev.vars", True),
+        (".dev.vars.production", True),
+        (".wrangler/cache/wrangler-account.json", True),
+        ("web/.wrangler/state/v3/cache.sqlite", True),
+        ("web/node_modules/.cache/wrangler/wrangler-account.json", True),
+        ("wrangler-account.json", True),
+        ("web/wrangler.json", False),
+        ("web/.npmrc", False),
+        ("web/package-lock.json", False),
         ("packaging/windows/store.env.example", False),
         ("src/grooveborn/core/model.py", False),
         ("store/listing.md", False),
@@ -173,6 +182,9 @@ FAKE_SECRETS = [
     "AKIA" + "ABCDEFGHIJKLMNOP",
     "key: sk-" + "ant-" + "x" * 30,
     'password = "' + "hunter2hunter2" + '"',
+    "CLOUDFLARE_API_TOKEN=" + "a1B2_c3D4-" * 4,
+    'oauth_token = "' + "x9Y8" * 10 + '"',  # how Wrangler's config file stores the login
+    'refresh_token = "' + "z7W6" * 10 + '"',
 ]
 
 
@@ -184,6 +196,7 @@ def test_scan_text_finds_secrets(text):
 
 def test_scan_text_ignores_normal_code():
     guard.scan_text("password = settings.value('pw')\nkey = spec.id\n", "file.py", [])
+    guard.scan_text("No Cloudflare token lives in GitHub; CI never deploys (CLOUDFLARE_API_TOKEN unset).\n", "web.md", [])
 
 
 def test_private_details_match_with_other_punctuation():

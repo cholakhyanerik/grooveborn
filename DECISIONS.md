@@ -3,6 +3,14 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-20
+
+- **Wrangler's login and local secrets are out of Claude's reach**, by the owner's decision after the GB-3 audit:
+  `settings.json` denies Read on `.wrangler/`, `node_modules/.cache/`, `.dev.vars*` and Wrangler's global config
+  (Windows, Linux and macOS locations), and the guard treats those files and Cloudflare/OAuth tokens as secrets.
+  *Why:* Wrangler needs them to deploy, Claude never does; checked with dummy files that the reads are refused.
+- **Version 0.1.3 (patch).** *Why:* tooling only; the app is unchanged.
+
 ## 2026-12-19 (GB-3)
 
 - **GB-1 and GB-2 skipped this session; GB-3 taken instead.** GB-1 needs the product identity from Partner

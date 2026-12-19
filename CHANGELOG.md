@@ -4,6 +4,12 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.3] - 2026-12-20
+
+### Security
+- The contributor tooling can no longer read Wrangler's login or local secret files, and refuses to commit them
+  or a Cloudflare API token or OAuth token.
+
 ## [0.1.2] - 2026-12-20
 
 ### Security
@@ -82,6 +88,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.3]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/cholakhyanerik/grooveborn/releases/tag/v0.1.0

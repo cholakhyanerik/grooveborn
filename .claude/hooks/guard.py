@@ -42,7 +42,9 @@ class Blocked(Exception):
 
 SECRET_FILE = re.compile(
     r"(?:^|/)(?:store\.env|\.env(?:\.[^/]+)?|[^/]+\.(?:pfx|p12|pem|key)|id_(?:rsa|dsa|ecdsa|ed25519)"
-    r"|credentials[^/]*\.json|settings\.local\.json|private-patterns\.txt)$",
+    r"|credentials[^/]*\.json|settings\.local\.json|private-patterns\.txt"
+    # Wrangler (web/): local secrets, its account cache and state (the owner's login details), wherever they are
+    r"|\.dev\.vars(?:\.[^/]+)?|wrangler-account\.json|\.wrangler/.+|node_modules/\.cache/.+)$",
     re.IGNORECASE,
 )
 SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
@@ -53,6 +55,8 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}"), "an Anthropic API key"),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "a Google API key"),
     (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "a Slack token"),
+    (re.compile(r"\b(?:CLOUDFLARE|CF)_API_(?:TOKEN|KEY)\s*[:=]\s*['\"]?[A-Za-z0-9_-]{37,}"), "a Cloudflare API token"),
+    (re.compile(r"(?i)\b(?:oauth|refresh|access)_token\s*[:=]\s*['\"][^'\"\s]{20,}['\"]"), "an OAuth token"),
     (
         re.compile(r"(?i)\b(?:client_secret|api_?key|password|passwd|secret)\s*[:=]\s*['\"][^'\"\s]{12,}['\"]"),
         "a hard-coded secret",

@@ -37,7 +37,8 @@ paths:
   - Wrangler prints the owner's login email: never copy deploy output into the repo, an issue or a commit.
     Its account cache (`.wrangler/cache/` in the folder you deploy from, the repo root) holds private details
     too; `.wrangler/`, `node_modules/` and `.dev.vars*` are git-ignored (never `git add -f`), and the
-    `cleanup` skill leaves `node_modules` and `.wrangler` alone.
+    `cleanup` skill leaves `node_modules` and `.wrangler` alone. `settings.json` denies Read on them and on
+    Wrangler's global login config, and the guard hook refuses to commit them (`claude-tooling.md`).
   - Wrangler's warning about a missing `billing:write` OAuth scope is harmless for a deploy.
 
 ## Pages

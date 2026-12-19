@@ -53,7 +53,14 @@
       "Read(**/*.p12)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
-      "Read(~/.claude/private-patterns.txt)"
+      "Read(~/.claude/private-patterns.txt)",
+      "Read(**/.dev.vars*)",
+      "Read(**/.wrangler/**)",
+      "Read(**/node_modules/.cache/**)",
+      "Read(~/.wrangler/**)",
+      "Read(~/AppData/Roaming/xdg.config/.wrangler/**)",
+      "Read(~/.config/.wrangler/**)",
+      "Read(~/Library/Preferences/.wrangler/**)"
     ]
   },
   "hooks": {
