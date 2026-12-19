@@ -159,6 +159,7 @@ class StepSeqPanel(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         self.title = QLabel()
+        self.title.setTextFormat(Qt.TextFormat.PlainText)  # track and pattern names come from files
         self.title.setObjectName("dim")
         self.bars = QSpinBox()
         self.bars.setRange(1, 16)

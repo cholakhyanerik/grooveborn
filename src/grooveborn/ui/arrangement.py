@@ -28,6 +28,7 @@ from grooveborn.core.tempo import MAX_BPM, MIN_BPM
 from grooveborn.core.timeline import clip_notes, snap, snap_floor
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
+from grooveborn.ui.widgets import plain_tip
 
 HEADER_W = 214
 RULER_H = 26
@@ -1071,7 +1072,7 @@ class ArrangementView(QAbstractScrollArea):
         lane.points[i] = (b, v)
         lane.points.sort()
         d["point"] = (b, v)
-        self.setToolTip(format_value(spec, v, tr))
+        self.setToolTip(plain_tip(format_value(spec, v, tr)))
         self.ctx.live_update("content")
 
     # ---- menus ------------------------------------------------------------------------------------
@@ -1353,6 +1354,8 @@ class ArrangementView(QAbstractScrollArea):
             return []
         out = []
         for u in e.mimeData().urls():
+            if u.host():  # file://host/share/… is a network path: never opened (rule 9)
+                continue
             path = u.toLocalFile()
             if path and os.path.splitext(path)[1].lower() in AUDIO_EXT + MIDI_EXT:
                 out.append(path)

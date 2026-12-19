@@ -33,6 +33,11 @@ paths:
 
 ## Text
 - Every visible string goes through `tr("key")` (`i18n.md`). Layouts must not cut long translations.
+- Text from files (track, pattern, sample, plug-in and parameter names, and errors that quote them) is shown
+  only through `widgets.plain_label()`, `plain_tip()` or `show_message()`, never a bare `QLabel`, `setToolTip`
+  or a static `QMessageBox` helper: Qt renders HTML-looking text, and `<img src="//host/…">` would load from
+  another computer (rule 9). `test_names_from_a_file_are_never_read_as_html` checks the whole window.
+- Colours from files go into stylesheets only as `QColor(c).name()`, after `core.model.safe_color()`.
 
 ## Tests
 - `tests/test_ui.py` runs headless (`QT_QPA_PLATFORM=offscreen`) with its own `QSettings` path; add a

@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QMenu, QWidget
 
 from grooveborn.audio.plugins.base import PluginInfo, window_api
-from grooveborn.audio.plugins.host import plugin_device
+from grooveborn.audio.plugins.host import NOT_SCANNED, plugin_device
 from grooveborn.i18n import tr
 
 
@@ -52,10 +52,15 @@ def add_plugin_effect(ctx, track_id: str, info: PluginInfo) -> None:
     report_plugin_error(ctx, d.id, info.name)
 
 
+def plugin_error_text(err: str) -> str:
+    """An engine plug-in error as the user reads it (the "not scanned" case is translated)."""
+    return tr("msg.plugin_not_scanned") if err == NOT_SCANNED else err
+
+
 def report_plugin_error(ctx, device_id: str, name: str) -> None:
     err = ctx.engine.plugin_errors.get(device_id)
     if err:
-        ctx.status.emit(tr("msg.plugin_failed", name=name, err=err[:160]))
+        ctx.status.emit(tr("msg.plugin_failed", name=name, err=plugin_error_text(err)[:160]))
 
 
 class PluginEditor(QWidget):

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from grooveborn.audio.samples import AUDIO_EXTENSIONS
 from grooveborn.core.presets import SYNTH_PRESETS
 from grooveborn.i18n import tr
+from grooveborn.ui.widgets import plain_tip
 
 MIDI_EXTENSIONS = (".mid", ".midi")
 
@@ -191,7 +192,7 @@ class Browser(QWidget):
             group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
             for info in (i for i in infos if i.instrument == instruments):
                 it = QTreeWidgetItem([f"{info.name}  ·  {info.format.upper()}"])
-                it.setToolTip(0, f"{info.vendor}  {info.version}\n{info.path}")
+                it.setToolTip(0, plain_tip(f"{info.vendor}  {info.version}\n{info.path}"))
                 it.setData(0, Qt.ItemDataRole.UserRole, info)
                 group.addChild(it)
             self.plugin_tree.addTopLevelItem(group)

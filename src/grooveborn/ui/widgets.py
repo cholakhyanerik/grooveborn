@@ -1,15 +1,40 @@
 """Custom painted widgets: Knob, Fader+meter, level meter, vector icons."""
 
+import html
 import math
 from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QLabel, QMessageBox, QSizePolicy, QWidget
 
+from grooveborn import APP_NAME
 from grooveborn.core.devices import ParamSpec, format_value
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
+
+# Text from files (track, sample, plug-in and parameter names; errors quoting them) is shown only through these.
+# Qt renders text that looks like HTML in labels, tooltips and message boxes, and a crafted name such as
+# `<img src="//host/x.png">` would make it load that picture from another computer (rule 9, ui.md).
+
+
+def plain_label(text: str = "") -> QLabel:
+    """A QLabel that always shows its text as written, never as HTML."""
+    label = QLabel(text)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
+def plain_tip(text: str) -> str:
+    """Tooltip text shown as written: escaped inside a paragraph that keeps line breaks and doesn't wrap."""
+    return f"<p style='white-space:pre'>{html.escape(text)}</p>" if text else ""
+
+
+def show_message(parent: QWidget | None, icon: QMessageBox.Icon, text: str) -> None:
+    """A message box that shows `text` as written (the static QMessageBox helpers guess HTML)."""
+    box = QMessageBox(icon, APP_NAME, text, QMessageBox.StandardButton.Ok, parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.exec()
 
 # ---- icons ------------------------------------------------------------------------
 
@@ -157,7 +182,7 @@ class Knob(QWidget):
             self.update()
 
     def _update_tip(self) -> None:
-        self.setToolTip(f"{self.label}: {format_value(self.spec, self._value, tr)}")
+        self.setToolTip(plain_tip(f"{self.label}: {format_value(self.spec, self._value, tr)}"))
 
     def _emit(self, v: float) -> None:
         v = self.spec.clamp(v)

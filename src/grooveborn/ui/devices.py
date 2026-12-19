@@ -25,7 +25,8 @@ from grooveborn.core.presets import SYNTH_PRESETS
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
 from grooveborn.ui.mixer import effect_menu
-from grooveborn.ui.widgets import Knob, bind_value
+from grooveborn.ui.plugins_ui import plugin_error_text
+from grooveborn.ui.widgets import Knob, bind_value, plain_label, plain_tip
 
 SYNTH_GROUPS = (
     ("grp.osc", ("osc1_wave", "osc2_wave", "osc2_semi", "osc2_fine", "osc_mix")),
@@ -44,7 +45,7 @@ def _box(title: str) -> tuple[QFrame, QVBoxLayout]:
     lay.setContentsMargins(8, 6, 8, 6)
     lay.setSpacing(4)
     if title:
-        lab = QLabel(title)
+        lab = plain_label(title)
         lab.setStyleSheet(f"color: {theme.TEXT_DIM}; font-weight: bold; background: transparent;")
         lay.addWidget(lab)
     return f, lay
@@ -188,10 +189,10 @@ class DevicePanel(QWidget):
             col.addWidget(pad)
             sid = d.data.get(f"pad{i}")
             name = samples[sid].name if sid and sid in samples else tr("label.factory")
-            lab = QLabel(name)
+            lab = plain_label(name)
             lab.setObjectName("dim")
             lab.setFixedWidth(116)
-            lab.setToolTip(name)
+            lab.setToolTip(plain_tip(name))
             col.addWidget(lab)
             btns = QHBoxLayout()
             load = QPushButton(tr("btn.load"))
@@ -242,7 +243,7 @@ class DevicePanel(QWidget):
         samples = self.ctx.project.samples
         name = samples[sid].name if sid and sid in samples else tr("hint.no_sample")
         row = QHBoxLayout()
-        lab = QLabel(name)
+        lab = plain_label(name)
         lab.setMinimumWidth(160)
         row.addWidget(lab)
         load = QPushButton(tr("btn.load"))
@@ -310,7 +311,7 @@ class DevicePanel(QWidget):
             en.toggled.connect(lambda on: self._set_enabled(d, on))
             head.addWidget(en)
         else:
-            lab = QLabel(title)
+            lab = plain_label(title)
             lab.setStyleSheet("font-weight: bold;")
             head.addWidget(lab)
         head.addStretch()
@@ -331,12 +332,12 @@ class DevicePanel(QWidget):
                 b.clicked.connect(fn)
                 head.addWidget(b)
         lay.addLayout(head)
-        sub = QLabel(d.data.get("vendor", ""))
+        sub = plain_label(str(d.data.get("vendor", "")))
         sub.setObjectName("dim")
         lay.addWidget(sub)
         err = self.ctx.engine.plugin_errors.get(d.id)
         if err:
-            msg = QLabel(tr("label.plugin_missing") + "\n" + err[:200])
+            msg = plain_label(tr("label.plugin_missing") + "\n" + plugin_error_text(err)[:200])
             msg.setWordWrap(True)
             msg.setMaximumWidth(320)
             msg.setStyleSheet(f"color: {theme.REC};")
@@ -349,7 +350,7 @@ class DevicePanel(QWidget):
             for i, ps in enumerate(params):
                 label = ps.label if len(ps.label) <= 10 else ps.label[:9] + "…"
                 k = self._knob(t, d, ps.id, label)
-                k.setToolTip(ps.label)
+                k.setToolTip(plain_tip(ps.label))
                 grid.addWidget(k, i // cols, i % cols)
             lay.addLayout(grid)
         more = len(automatable_params(d)) - len(params)

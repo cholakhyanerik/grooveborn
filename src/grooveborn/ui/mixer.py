@@ -1,6 +1,7 @@
 """Mixer: one channel strip per track plus the master strip."""
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -19,7 +20,7 @@ from grooveborn.core.devices import EFFECT_KINDS, SPECS, ParamSpec, device_spec
 from grooveborn.core.model import AUDIO, BUS, INSTRUMENT, MASTER, Track
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
-from grooveborn.ui.widgets import Fader, Knob, bind_value
+from grooveborn.ui.widgets import Fader, Knob, bind_value, plain_tip
 
 PAN = ParamSpec("pan", "p.pan", -1.0, 1.0, 0.0)
 SEND = ParamSpec("send", "p.send", 0.0, 1.0, 0.0, "%")
@@ -50,8 +51,8 @@ class Strip(QFrame):
         lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(3)
         name = QPushButton(track.name)
-        name.setToolTip(track.name)
-        name.setStyleSheet(f"QPushButton {{ background: {track.color}; color: #111; font-weight: bold; "
+        name.setToolTip(plain_tip(track.name))
+        name.setStyleSheet(f"QPushButton {{ background: {QColor(track.color).name()}; color: #111; font-weight: bold; "
                            f"border: none; padding: 3px; }}")
         name.clicked.connect(lambda: ctx.select_track(track.id))
         lay.addWidget(name)

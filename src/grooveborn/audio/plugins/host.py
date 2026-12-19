@@ -9,6 +9,8 @@ are normalised 0..1, CLAP values are plain values.
 import base64
 import json
 from collections import deque
+from collections.abc import Callable
+from dataclasses import replace
 from itertools import count
 
 import numpy as np
@@ -20,6 +22,10 @@ from grooveborn.core.model import Device
 
 MAX_LISTED_PARAMS = 256
 SILENT_BLOCKS = 400  # stop calling an idle instrument after ~4 s of silence (at 512-frame blocks)
+NOT_SCANNED = "not-scanned"  # PluginDevice.error: the user's plug-in scan didn't find this plug-in
+
+type PluginLookup = Callable[[PluginInfo], PluginInfo | None]
+
 
 
 def load_plugin(info: PluginInfo, sr: float, max_block: int, offline: bool = False) -> PluginInstance:
@@ -35,9 +41,12 @@ def load_plugin(info: PluginInfo, sr: float, max_block: int, offline: bool = Fal
 
 
 def device_info(d: Device) -> PluginInfo:
-    g = d.data.get
-    return PluginInfo(g("format", ""), g("path", ""), g("uid", ""), g("name", "?"), g("vendor", ""),
-                      g("role", "effect") == "instrument", g("version", ""))
+    def g(key: str, default: str = "") -> str:
+        value = d.data.get(key, default)
+        return value if isinstance(value, str) else default  # project data: anything but text is ignored
+
+    return PluginInfo(g("format"), g("path"), g("uid"), g("name", "?"), g("vendor"),
+                      g("role", "effect") == "instrument", g("version"))
 
 
 def plugin_device(info: PluginInfo, role: str | None = None) -> Device:
@@ -53,7 +62,7 @@ class PluginDevice:
     kind = PLUGIN
 
     def __init__(self, sr: int, device: Device, tbox: Transport, max_block: int, offline: bool,
-                 saved_state: bytes | None) -> None:
+                 saved_state: bytes | None, lookup: PluginLookup | None = None) -> None:
         self.sr = sr
         self.device_id = device.id
         self.tbox = tbox
@@ -64,8 +73,16 @@ class PluginDevice:
         self.mirror: dict[int, float] = {}  # host-side automation to show in the plug-in GUI
         self.max_block = max_block
         self.silent = 0
+        wanted = device_info(device)
         try:
-            self.inst = load_plugin(device_info(device), sr, max_block, offline)
+            found = lookup(wanted) if lookup else None
+        except (AttributeError, KeyError, TypeError, ValueError):  # a broken registry entry: bypassed, rebuild goes on
+            found = None
+        if found is None:  # not in the user's scan: never load the path the project names
+            self.error = NOT_SCANNED
+            return
+        try:
+            self.inst = load_plugin(replace(wanted, path=found.path), sr, max_block, offline)
         except Exception as exc:  # missing file, wrong architecture, plug-in refused to load…
             self.error = str(exc) or type(exc).__name__
             return
@@ -73,7 +90,7 @@ class PluginDevice:
         if state is None and device.data.get("state"):
             try:
                 state = base64.b64decode(device.data["state"])
-            except ValueError:
+            except (TypeError, ValueError):  # not base64 text (a damaged or crafted file): default state
                 state = None
         if state:
             try:
@@ -183,8 +200,8 @@ class PluginDevice:
 class PluginInstrument(PluginDevice):
     _ids = count(1)
 
-    def __init__(self, sr, device, tbox, max_block, offline, saved_state) -> None:
-        super().__init__(sr, device, tbox, max_block, offline, saved_state)
+    def __init__(self, sr, device, tbox, max_block, offline, saved_state, lookup=None) -> None:
+        super().__init__(sr, device, tbox, max_block, offline, saved_state, lookup)
         self.notes: dict = {}  # engine note key -> (pitch, note id)
         self.voices = self.notes  # engine/UI code checks `.voices` for activity
 
@@ -238,6 +255,6 @@ class PluginEffect(PluginDevice):
 
 
 def create_plugin(role: str, sr: int, device: Device, tbox: Transport, max_block: int, offline: bool,
-                  saved_state: bytes | None):
+                  saved_state: bytes | None, lookup: PluginLookup | None = None):
     cls = PluginInstrument if role == "instrument" else PluginEffect
-    return cls(sr, device, tbox, max_block, offline, saved_state)
+    return cls(sr, device, tbox, max_block, offline, saved_state, lookup)

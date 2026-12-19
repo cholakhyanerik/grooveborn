@@ -11,6 +11,7 @@ Time units:
     when the tempo changes).
 """
 
+import re
 import uuid
 from dataclasses import dataclass, field
 
@@ -22,6 +23,21 @@ TRACK_COLORS = (
 )
 
 INSTRUMENT, AUDIO, BUS, MASTER = "instrument", "audio", "bus", "master"
+AUDIO_EXTENSIONS = (".wav", ".flac", ".ogg", ".mp3", ".aif", ".aiff", ".opus")
+_NOT_IN_FILE_NAMES = set('<>:"/\\|?*')
+
+
+def safe_color(value: object, fallback: str) -> str:
+    """`value` if it is a `#rrggbb` colour, else `fallback`. Colours from files go into Qt stylesheets, where
+    any other text could load an image from anywhere (`url(//host/…)`)."""
+    return value if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value) else fallback
+
+
+def safe_file_stem(name: object, fallback: str = "Untitled") -> str:
+    """`name` as a plain file name: no path separators, drive colons or other characters Windows forbids.
+    Default save and export paths are built from project names, and `Path(folder) / "\\\\host\\x"` is the share."""
+    text = "".join(ch for ch in name if ch not in _NOT_IN_FILE_NAMES and ch.isprintable()) if isinstance(name, str) else ""
+    return text.strip(" .")[:120] or fallback
 
 
 def new_id() -> str:
@@ -212,7 +228,7 @@ class Track:
     def from_dict(cls, d: dict) -> Track:
         inst = d.get("instrument")
         return cls(
-            d["id"], d.get("name", "Track"), d.get("kind", INSTRUMENT), d.get("color", TRACK_COLORS[0]),
+            d["id"], d.get("name", "Track"), d.get("kind", INSTRUMENT), safe_color(d.get("color"), TRACK_COLORS[0]),
             float(d.get("volume_db", 0.0)), float(d.get("pan", 0.0)), bool(d.get("mute", False)),
             bool(d.get("solo", False)), bool(d.get("arm", False)),
             Device.from_dict(inst) if inst else None,
@@ -316,7 +332,7 @@ class Project:
     def from_dict(cls, d: dict) -> Project:
         loop = d.get("loop", [False, 0.0, 16.0])
         p = cls(
-            name=d.get("name", "Untitled"), bpm=float(d.get("bpm", 120.0)),
+            name=safe_file_stem(d.get("name")), bpm=float(d.get("bpm", 120.0)),
             numerator=int(d.get("numerator", 4)), denominator=int(d.get("denominator", 4)),
             tracks=[Track.from_dict(t) for t in d.get("tracks", [])],
             loop_enabled=bool(loop[0]), loop_start=float(loop[1]), loop_end=float(loop[2]),

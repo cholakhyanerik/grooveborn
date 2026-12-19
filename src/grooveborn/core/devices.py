@@ -210,14 +210,17 @@ def device_spec(d: Device) -> DeviceSpec | None:
         return spec[1]
     try:
         rows = json.loads(raw)
-    except ValueError:
+    except (TypeError, ValueError):
         rows = []
     clap = d.data.get("fmt", d.data.get("format")) == "clap"
     params = []
-    for pid, name, lo, hi, default, steps, *_ in rows:
-        scale = "int" if clap and steps else "lin"
-        params.append(ParamSpec(str(pid), str(name), float(lo), float(hi), float(default), "", scale,
-                                text=partial(_plugin_text, d.id, str(pid))))
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            pid, name, lo, hi, default, steps, *_ = row
+            params.append(ParamSpec(str(pid), str(name), float(lo), float(hi), float(default), "",
+                                    "int" if clap and steps else "lin", text=partial(_plugin_text, d.id, str(pid))))
+        except (TypeError, ValueError):
+            continue  # a damaged row (from a file): that parameter isn't listed
     spec = DeviceSpec(PLUGIN, d.data.get("name", "Plug-in"), d.data.get("role", "effect"), tuple(params))
     _PLUGIN_SPECS[d.id] = (key, spec)
     return spec

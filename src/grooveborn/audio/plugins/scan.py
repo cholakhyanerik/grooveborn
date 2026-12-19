@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from grooveborn.audio.plugins.base import PluginInfo
+from grooveborn.audio.plugins.base import PluginInfo, find_scanned
 
 EXTENSIONS = {".clap": "clap", ".vst3": "vst3"}
 SCAN_TIMEOUT = 30.0
@@ -128,9 +128,17 @@ class PluginRegistry:
 
     def plugins(self) -> list[PluginInfo]:
         out = []
-        for e in self.entries.values():
-            out += [PluginInfo.from_dict(d) for d in e.get("plugins", [])]
+        for e in list(self.entries.values()):  # a copy: a scan in a worker thread may change the dict meanwhile
+            for d in e.get("plugins", []) if isinstance(e, dict) else []:
+                try:
+                    out.append(PluginInfo.from_dict(d))
+                except (AttributeError, KeyError, TypeError):
+                    continue  # a damaged plugins.json entry: rescanning replaces it
         return sorted(out, key=lambda i: (i.name.lower(), i.format))
+
+    def find(self, wanted: PluginInfo) -> PluginInfo | None:
+        """The scanned plug-in for a project's device (`host.find_scanned`): the engine's plug-in lookup."""
+        return find_scanned(self.plugins(), wanted)
 
     def failed(self) -> list[tuple[str, str]]:
         return [(p, e["error"]) for p, e in self.entries.items() if e.get("error")]
@@ -166,8 +174,9 @@ class PluginRegistry:
                                creationflags=flags)
             line = next((ln for ln in reversed(r.stdout.splitlines()) if ln.startswith("{")), "")
             data = json.loads(line) if line else {"error": f"scanner exited with code {r.returncode}"}
-            entry["plugins"] = data.get("plugins", [])
-            entry["error"] = data.get("error", "")
+            # the file is the one scanned here, whatever the child reports: find_scanned() loads exactly that
+            entry["plugins"] = [dict(d, path=path) for d in data.get("plugins", []) if isinstance(d, dict)]
+            entry["error"] = str(data.get("error", ""))
         except subprocess.TimeoutExpired:
             entry["error"] = "timeout"
         except (OSError, ValueError) as exc:

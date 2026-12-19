@@ -42,9 +42,12 @@ paths:
 - Call `engine.collect_plugin_states()` before saving or copying a project.
 - Scanning runs `grooveborn --scan-plugin <format> <path>` in a child process: a crashing plug-in must
   never take the app down. Keep it so.
-- Security: a plug-in is native code the user chose to load. Load only from the scanned list, never
-  from a path inside a project file without the user's scan; validate every pointer/length coming back
-  through ctypes before reading memory.
+- Security: a plug-in is native code the user chose to load. `PluginDevice` loads only through
+  `Engine.plugin_lookup` (the main window sets `PluginRegistry.find`; `OfflineRenderer`/`render_offline`
+  take it as `plugin_lookup`): `find_scanned()` matches the project's format + uid against the user's scan
+  and loads the *scanned* file. A path inside a project file is never loaded; without a lookup nothing
+  loads, and the device shows `NOT_SCANNED` (translated by `plugins_ui.plugin_error_text`). Validate every
+  pointer/length coming back through ctypes before reading memory.
 - Tests use the ctypes mocks in `tests/mock_plugins.py`; never load a real plug-in in tests.
 
 ## Speed checks

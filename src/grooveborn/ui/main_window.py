@@ -1,6 +1,9 @@
 """Main window: wires document, engine, views, menus, transport and file handling."""
 
 import math
+import os
+import shutil
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QStandardPaths, Qt, QTimer, QUrl
@@ -10,7 +13,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
     QFileDialog,
-    QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
@@ -27,7 +29,18 @@ from grooveborn.audio.plugins.scan import PluginRegistry
 from grooveborn.audio.samples import AUDIO_EXTENSIONS, audio_info
 from grooveborn.core.dawproject import export_dawproject, import_dawproject
 from grooveborn.core.midifile import project_to_midi, read_midi
-from grooveborn.core.model import AUDIO, BUS, INSTRUMENT, AudioClip, MidiClip, Note, Pattern, Sample, new_id
+from grooveborn.core.model import (
+    AUDIO,
+    BUS,
+    INSTRUMENT,
+    AudioClip,
+    MidiClip,
+    Note,
+    Pattern,
+    Sample,
+    new_id,
+    safe_file_stem,
+)
 from grooveborn.core.presets import SYNTH_PRESETS, build_demo, new_project_template
 from grooveborn.core.project_io import load_project, save_project
 from grooveborn.i18n import LANGUAGES, language, tr
@@ -40,10 +53,26 @@ from grooveborn.ui.piano_roll import PianoRollPanel
 from grooveborn.ui.plugins_ui import PluginEditor, ScanWorker, fill_plugin_menu, report_plugin_error
 from grooveborn.ui.step_seq import StepSeqPanel
 from grooveborn.ui.transport import TransportBar
-from grooveborn.ui.widgets import app_icon, icon
+from grooveborn.ui.widgets import app_icon, icon, plain_label, plain_tip, show_message
 
 LOWER_KEYS = "ZSXDCVGBHNJM,L.;/"
 UPPER_KEYS = "Q2W3ER5T6Y7UI9O0P"
+
+
+CACHE_MAX_AGE = 2 * 24 * 3600  # seconds; every open window touches its own folders every 2 minutes
+
+
+def sweep_cache(cache: Path, now: float | None = None) -> None:
+    """Remove unpacked-audio folders nobody has touched for CACHE_MAX_AGE: left by a crash or an older version.
+    Going by age leaves the folders of another running window alone (`MainWindow._touch_temp_dirs`)."""
+    now = time.time() if now is None else now
+    for kind in ("projects", "dawproject"):
+        for d in (cache / kind).glob("*"):
+            try:
+                if d.is_dir() and not d.is_symlink() and now - d.stat().st_mtime > CACHE_MAX_AGE:
+                    shutil.rmtree(d, ignore_errors=True)
+            except OSError:
+                continue  # in use or already gone: the next start tries again
 
 
 def app_dir(*parts: str) -> Path:
@@ -68,8 +97,11 @@ class MainWindow(QMainWindow):
         self._error_shown = ""
         self._worker = None
         self._scan = None
+        self._temp_dirs: list[Path] = []  # audio unpacked by this window's loads/imports, removed on close
         self.editors: dict[str, PluginEditor] = {}
         ctx.plugins = PluginRegistry(app_dir() / "plugins.json")
+        sweep_cache(app_dir("cache"))
+        ctx.engine.plugin_lookup = ctx.plugins.find  # load only plug-ins the user's scan found
         self.follow = self.settings.value("view/follow", True, type=bool)
         self.setWindowIcon(app_icon())
         self.resize(1440, 900)
@@ -108,8 +140,8 @@ class MainWindow(QMainWindow):
         self.resizeDocks([self.browser_dock], [max(250, self.browser.preferred_width())], Qt.Orientation.Horizontal)
 
         self._make_menus()
-        self.status_msg = QLabel()
-        self.status_dev = QLabel()
+        self.status_msg = plain_label()  # messages quote names from files
+        self.status_dev = plain_label()
         self.statusBar().addWidget(self.status_msg, 1)
         self.statusBar().addPermanentWidget(self.status_dev)
 
@@ -816,9 +848,9 @@ class MainWindow(QMainWindow):
     def load(self, path: str) -> bool:
         try:
             self.engine.stop()
-            p = load_project(path, app_dir("cache", "projects"))
+            p = load_project(path, self._temp_dir("projects"))
         except Exception as exc:
-            QMessageBox.critical(self, APP_NAME, tr("msg.open_failed", err=str(exc)))
+            show_message(self, QMessageBox.Icon.Critical, tr("msg.open_failed", err=str(exc)))
             return False
         self.doc.reset(p, path)
         self._add_recent(path)
@@ -835,7 +867,7 @@ class MainWindow(QMainWindow):
 
     def save_as(self) -> bool:
         last = self.settings.value("dirs/projects", str(Path.home()))
-        name = self.doc.project.name or "Untitled"
+        name = safe_file_stem(self.doc.project.name)
         path, _ = QFileDialog.getSaveFileName(self, tr("menu.save_as"), str(Path(last) / f"{name}{PROJECT_EXT}"),
                                               f"{APP_NAME} (*{PROJECT_EXT})")
         if not path:
@@ -850,7 +882,7 @@ class MainWindow(QMainWindow):
             self.engine.collect_plugin_states(self.doc.project)
             missing = save_project(self.doc.project, path)
         except Exception as exc:
-            QMessageBox.critical(self, APP_NAME, tr("msg.save_failed", err=str(exc)))
+            show_message(self, QMessageBox.Icon.Critical, tr("msg.save_failed", err=str(exc)))
             return False
         finally:
             QApplication.restoreOverrideCursor()
@@ -861,10 +893,18 @@ class MainWindow(QMainWindow):
         self._update_title()
         self.message(tr("msg.saved", name=Path(path).name))
         if missing:
-            QMessageBox.warning(self, APP_NAME, tr("msg.missing_samples", names=", ".join(missing[:8])))
+            show_message(self, QMessageBox.Icon.Warning, tr("msg.missing_samples", names=", ".join(missing[:8])))
         return True
 
+    def _touch_temp_dirs(self) -> None:
+        for d in self._temp_dirs:
+            try:
+                os.utime(d)
+            except OSError:
+                pass  # removed meanwhile: nothing to keep
+
     def _autosave(self) -> None:
+        self._touch_temp_dirs()  # this window still uses them: sweep_cache in another window leaves them
         if not self.doc.dirty or self.doc.in_transaction:
             return
         try:
@@ -872,6 +912,17 @@ class MainWindow(QMainWindow):
             save_project(self.doc.project, app_dir("autosave") / f"autosave{PROJECT_EXT}")
         except Exception:
             pass
+
+    def _temp_dir(self, kind: str) -> Path:
+        """A new folder for audio a load or import unpacks; its own per load, so two windows never share one."""
+        d = app_dir("cache", kind, new_id())
+        self._temp_dirs.append(d)
+        return d
+
+    def _remove_temp_dirs(self) -> None:
+        for d in self._temp_dirs:
+            shutil.rmtree(d, ignore_errors=True)
+        self._temp_dirs.clear()
 
     def _add_recent(self, path: str) -> None:
         if Path(path).parent == app_dir("autosave"):
@@ -887,7 +938,7 @@ class MainWindow(QMainWindow):
         rec = [rec] if isinstance(rec, str) else rec
         for r in rec:
             if Path(r).is_file():
-                self.recent_menu.addAction(Path(r).name, lambda r=r: self._open_recent(r)).setToolTip(r)
+                self.recent_menu.addAction(Path(r).name, lambda r=r: self._open_recent(r)).setToolTip(plain_tip(r))
         if self.recent_menu.isEmpty():
             self.recent_menu.addAction(tr("label.empty")).setEnabled(False)
 
@@ -963,9 +1014,9 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            proj = import_dawproject(path, str(app_dir("cache", "dawproject", new_id())))
+            proj = import_dawproject(path, str(self._temp_dir("dawproject")))
         except Exception as exc:
-            QMessageBox.critical(self, APP_NAME, tr("msg.open_failed", err=str(exc)))
+            show_message(self, QMessageBox.Icon.Critical, tr("msg.open_failed", err=str(exc)))
             return
         self.engine.stop()
         self.doc.reset(proj)
@@ -975,7 +1026,7 @@ class MainWindow(QMainWindow):
     def export_midi(self) -> None:
         last = self.settings.value("dirs/export", str(Path.home()))
         path, _ = QFileDialog.getSaveFileName(self, tr("menu.export_midi"),
-                                              str(Path(last) / f"{self.doc.project.name}.mid"), "MIDI (*.mid)")
+                                              str(Path(last) / f"{safe_file_stem(self.doc.project.name)}.mid"), "MIDI (*.mid)")
         if path:
             n = project_to_midi(self.doc.project, path)
             self.message(tr("msg.exported", name=Path(path).name) + f" ({n})")
@@ -983,7 +1034,7 @@ class MainWindow(QMainWindow):
     def export_dawproject_dialog(self) -> None:
         last = self.settings.value("dirs/export", str(Path.home()))
         path, _ = QFileDialog.getSaveFileName(self, tr("menu.export_dawproject"),
-                                              str(Path(last) / f"{self.doc.project.name}.dawproject"),
+                                              str(Path(last) / f"{safe_file_stem(self.doc.project.name)}.dawproject"),
                                               "DAWproject (*.dawproject)")
         if not path:
             return
@@ -997,7 +1048,7 @@ class MainWindow(QMainWindow):
             export_dawproject(self.doc.project, path, info)
             self.message(tr("msg.exported", name=Path(path).name))
         except Exception as exc:
-            QMessageBox.critical(self, APP_NAME, str(exc))
+            show_message(self, QMessageBox.Icon.Critical, str(exc))
 
     def export_audio(self) -> None:
         if not any(t.clips for t in self.doc.project.tracks):
@@ -1013,7 +1064,7 @@ class MainWindow(QMainWindow):
         snapshot = Project.from_dict(self.doc.project.to_dict())
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            worker = RenderWorker(snapshot, opts)  # loads the render's plug-ins
+            worker = RenderWorker(snapshot, opts, self.engine.plugin_lookup)  # loads the render's plug-ins
         finally:
             QApplication.restoreOverrideCursor()
         prog = QProgressDialog(tr("msg.rendering"), tr("btn.cancel"), 0, 100, self)
@@ -1029,7 +1080,7 @@ class MainWindow(QMainWindow):
             if err == "cancelled":
                 self.message(tr("msg.cancelled"))
             elif err:
-                QMessageBox.critical(self, APP_NAME, tr("msg.export_failed", err=err))
+                show_message(self, QMessageBox.Icon.Critical, tr("msg.export_failed", err=err))
             else:
                 self.message(tr("msg.exported", name=", ".join(Path(f).name for f in files[:3])))
                 folder = str(Path(files[0]).parent) if files else ""
@@ -1064,5 +1115,6 @@ class MainWindow(QMainWindow):
         self.engine.close_stream()
         auto = app_dir("autosave") / f"autosave{PROJECT_EXT}"
         auto.unlink(missing_ok=True)
+        self._remove_temp_dirs()  # the project file holds its own copy of everything unpacked
         e.accept()
 

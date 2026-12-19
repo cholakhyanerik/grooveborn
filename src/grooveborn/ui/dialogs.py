@@ -28,8 +28,9 @@ from PySide6.QtWidgets import (
 lazy import soundfile as sf
 
 from grooveborn import APP_NAME, REPO_URL, SPONSORS_URL, __version__
+from grooveborn.core.model import safe_file_stem
 from grooveborn.i18n import tr
-from grooveborn.ui.widgets import draw_logo
+from grooveborn.ui.widgets import draw_logo, plain_label
 
 EXPORT_FORMATS = (  # label key, extension, soundfile format, subtype
     ("fmt.wav16", ".wav", "WAV", "PCM_16"),
@@ -89,7 +90,7 @@ class AudioSettingsDialog(QDialog):
         self.asio.setChecked(str(s.value("audio/asio", "false")).lower() in ("true", "1"))
         if sys.platform == "win32":
             form.addRow("", self.asio)
-        self.status = QLabel(ctx.engine.device_name or ctx.engine.error or "")
+        self.status = plain_label(ctx.engine.device_name or ctx.engine.error or "")
         self.status.setObjectName("dim")
         self.status.setWordWrap(True)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -141,7 +142,7 @@ class ExportDialog(QDialog):
         self.stems = QCheckBox(tr("label.stems"))
         self.path = QLineEdit()
         default_dir = s.value("dirs/export", str(Path.home() / "Music"))
-        name = ctx.project.name or "Untitled"
+        name = safe_file_stem(ctx.project.name)
         self.path.setText(str(Path(default_dir) / f"{name}{EXPORT_FORMATS[self.fmt.currentIndex()][1]}"))
         browse = QPushButton(tr("btn.browse"))
         browse.clicked.connect(self._browse)
@@ -191,7 +192,7 @@ class RenderWorker(QThread):
     progressed = Signal(int)
     done = Signal(str, list)  # error message ('' = ok), written files
 
-    def __init__(self, project, opts: dict) -> None:
+    def __init__(self, project, opts: dict, plugin_lookup=None) -> None:
         """Create on the UI thread: plug-ins for the render are instantiated here."""
         super().__init__()
         from grooveborn.audio.engine import OfflineRenderer
@@ -199,7 +200,7 @@ class RenderWorker(QThread):
 
         self.project, self.opts = project, opts
         self.cancelled = False
-        self.renderer = OfflineRenderer(project, SampleStore(opts["sr"]), opts["sr"])
+        self.renderer = OfflineRenderer(project, SampleStore(opts["sr"]), opts["sr"], plugin_lookup=plugin_lookup)
         self.finished.connect(self.release)  # queued to the UI thread when run in the background
 
     def release(self) -> None:

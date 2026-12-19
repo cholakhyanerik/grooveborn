@@ -10,9 +10,9 @@ from mock_plugins import (
 )
 
 from grooveborn.audio.engine import Engine, render_offline
-from grooveborn.audio.plugins import clap, vst3
-from grooveborn.audio.plugins.base import Transport
-from grooveborn.audio.plugins.host import plugin_device
+from grooveborn.audio.plugins import clap, host, vst3
+from grooveborn.audio.plugins.base import PluginInfo, Transport, find_scanned
+from grooveborn.audio.plugins.host import NOT_SCANNED, plugin_device
 from grooveborn.audio.plugins.scan import PluginRegistry
 from grooveborn.audio.samples import SampleStore
 from grooveborn.core.devices import device_spec, format_value
@@ -20,6 +20,11 @@ from grooveborn.core.document import Document
 from grooveborn.core.model import INSTRUMENT, Note
 
 SR = 48000
+
+
+def _scanned(*infos: PluginInfo):
+    """The engine's plug-in lookup for a scan that found exactly `infos`."""
+    return lambda wanted: find_scanned(infos, wanted)
 
 
 def _tone(n=512):
@@ -85,11 +90,13 @@ def test_engine_hosts_plugins_with_state_and_automation():
     t = doc.add_track(INSTRUMENT, name="Synth")
     synth_info = clap.describe(CLAP_SYNTH_PATH)[0]
     t.instrument = plugin_device(synth_info)
-    gain = plugin_device(vst3.describe(VST3_PATH)[0])
+    gain_info = vst3.describe(VST3_PATH)[0]
+    gain = plugin_device(gain_info)
     t.effects.append(gain)
     clip = doc.add_midi_clip(t.id, 0.0, 4.0)
     p.patterns[clip.pattern_id].notes.append(Note(60, 0.0, 2.0, 0.5))
     eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng.plugin_lookup = _scanned(synth_info, gain_info)
     eng.rebuild(p)
     assert set(dict(eng.plugins())) == {t.instrument.id, gain.id}
     spec = device_spec(gain)
@@ -116,17 +123,68 @@ def test_offline_render_with_plugin_and_missing_plugin():
     install_clap_mocks()
     doc = Document()
     t = doc.add_track(INSTRUMENT, name="Synth")
-    t.instrument = plugin_device(clap.describe(CLAP_SYNTH_PATH)[0])
+    synth = clap.describe(CLAP_SYNTH_PATH)[0]
+    t.instrument = plugin_device(synth)
     clip = doc.add_midi_clip(t.id, 0.0, 4.0)
     doc.project.patterns[clip.pattern_id].notes.append(Note(60, 0.0, 1.0, 0.4))
-    mix = render_offline(doc.project, SampleStore(SR), SR, 0, 4, 0.0)
+    mix = render_offline(doc.project, SampleStore(SR), SR, 0, 4, 0.0, plugin_lookup=_scanned(synth))
     assert abs(mix[100, 0] - 0.4) < 1e-3
-    t.instrument.data["path"] = "/missing/plugin.clap"
+    # the project moved to a computer where the scan didn't find this plug-in: bypassed, silent, no crash
     eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng.plugin_lookup = _scanned()
     eng.rebuild(doc.project)
-    assert t.instrument.id in eng.plugin_errors
+    assert eng.plugin_errors[t.instrument.id] == NOT_SCANNED
     eng.play()
     assert np.abs(eng.process(512)).max() == 0.0
+
+
+def test_find_scanned_matches_format_and_uid_and_prefers_the_same_file():
+    a = PluginInfo("clap", "/plugins/a.clap", "com.x.synth", "Synth")
+    b = PluginInfo("clap", "/other/a.clap", "com.x.synth", "Synth")
+    v = PluginInfo("vst3", "/plugins/a.vst3", "com.x.synth", "Synth")
+    assert find_scanned([a, b], PluginInfo("clap", "/other/a.clap", "com.x.synth", "Synth")) is b
+    assert find_scanned([a, b], PluginInfo("clap", "/gone/a.clap", "com.x.synth", "Synth")) is a  # moved: same plug-in
+    assert find_scanned([v], PluginInfo("clap", "/plugins/a.vst3", "com.x.synth", "Synth")) is None  # other format
+    assert find_scanned([a], PluginInfo("clap", "/plugins/a.clap", "", "Synth")) is None  # no uid: nothing to match
+    assert find_scanned([], PluginInfo("clap", "/plugins/a.clap", "com.x.synth", "Synth")) is None
+
+
+def test_a_project_never_loads_a_plugin_binary_from_its_own_path(monkeypatch):
+    """A shared project names a DLL on a network share: only the user's scanned copy may ever be loaded (rule 9)."""
+    install_clap_mocks()
+    synth = clap.describe(CLAP_SYNTH_PATH)[0]
+    loaded: list[str] = []
+    real_load = host.load_plugin
+
+    def load_only_mocks(info, *a, **k):  # if the fix ever regressed, never hand a real path to CDLL/WinDLL
+        loaded.append(info.path)
+        if info.path not in (CLAP_PATH, CLAP_SYNTH_PATH):
+            raise AssertionError(f"tried to load {info.path}")
+        return real_load(info, *a, **k)
+
+    monkeypatch.setattr(host, "load_plugin", load_only_mocks)
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, name="Synth")
+    t.instrument = plugin_device(synth)
+    t.instrument.data["path"] = "\\\\attacker.example\\share\\evil.clap"
+    for lookup in (None, _scanned()):  # no registry, or a scan that didn't find it: nothing is loaded
+        eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+        eng.plugin_lookup = lookup
+        eng.rebuild(doc.project)
+        assert eng.plugin_errors[t.instrument.id] == NOT_SCANNED and loaded == []
+        eng.shutdown()
+    t.instrument.data["uid"] = "com.attacker.evil"  # a uid the scan doesn't know: refused as well
+    eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng.plugin_lookup = _scanned(synth)
+    eng.rebuild(doc.project)
+    assert eng.plugin_errors[t.instrument.id] == NOT_SCANNED and loaded == []
+    eng.shutdown()
+    t.instrument.data["uid"] = synth.uid  # the same plug-in the user scanned: loaded from the scanned file
+    eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng.plugin_lookup = _scanned(synth)
+    eng.rebuild(doc.project)
+    assert loaded == [CLAP_SYNTH_PATH] and t.instrument.id not in eng.plugin_errors
+    eng.shutdown()
 
 
 def test_registry_scan_in_process(tmp_path, monkeypatch):

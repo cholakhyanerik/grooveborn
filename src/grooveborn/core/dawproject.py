@@ -17,6 +17,7 @@ from grooveborn import APP_NAME, __version__
 from grooveborn.core.devices import make_device
 from grooveborn.core.model import (
     AUDIO,
+    AUDIO_EXTENSIONS,
     INSTRUMENT,
     AudioClip,
     MidiClip,
@@ -26,7 +27,9 @@ from grooveborn.core.model import (
     Sample,
     Track,
     new_id,
+    safe_color,
 )
+from grooveborn.core.project_io import local_audio_path
 from grooveborn.core.timeline import clip_notes
 
 
@@ -136,9 +139,12 @@ def export_dawproject(p: Project, path: str, audio_info: dict[str, tuple[float, 
             for c in t.clips:
                 if isinstance(c, AudioClip) and c.sample_id not in written:
                     s = p.samples.get(c.sample_id)
-                    if s and os.path.isfile(s.path):
-                        z.write(s.path, f"audio/{s.id}{Path(s.path).suffix.lower() or '.wav'}",
-                                compress_type=zipfile.ZIP_STORED)
+                    if s and Path(s.path).suffix.lower() in AUDIO_EXTENSIONS and os.path.isfile(s.path):
+                        try:
+                            z.write(s.path, f"audio/{s.id}{Path(s.path).suffix.lower() or '.wav'}",
+                                    compress_type=zipfile.ZIP_STORED)
+                        except OSError:
+                            continue  # unreadable: exported without it, like a missing file
                         written.add(c.sample_id)
 
 
@@ -173,7 +179,7 @@ def import_dawproject(path: str, extract_dir: str) -> Project:
             ctype = el.get("contentType", "")
             is_notes = "notes" in ctype and "audio" not in ctype
             t = Track(new_id(), el.get("name", "Track"), INSTRUMENT if is_notes else AUDIO,
-                      el.get("color") or p.next_color())
+                      safe_color(el.get("color"), p.next_color()))
             if is_notes:
                 t.instrument = make_device("synth")
             if ch is not None:
@@ -228,8 +234,8 @@ def _import_clip(p: Project, t: Track, clip: ET.Element, z: zipfile.ZipFile, nam
             target = os.path.join(extract_dir, f"{new_id()}{Path(arc).suffix}")
             with z.open(arc) as src, open(target, "wb") as out:
                 out.write(src.read())
-        elif os.path.isfile(arc):
-            target = arc
+        elif (local := local_audio_path(arc)) and os.path.isfile(local):  # a local audio file, never a network path
+            target = local
         else:
             return
         s = Sample(new_id(), Path(arc).stem, target)

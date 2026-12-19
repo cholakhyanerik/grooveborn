@@ -519,6 +519,7 @@ class PianoRollPanel(QWidget):
         self.ctx = ctx
         self.view = PianoRollView(ctx)
         self.title = QLabel()
+        self.title.setTextFormat(Qt.TextFormat.PlainText)  # track and pattern names come from files
         self.title.setObjectName("dim")
         self.length = QDoubleSpinBox()
         self.length.setRange(0.25, 256)

@@ -1,6 +1,7 @@
 """Common plug-in API shared by the CLAP and VST3 hosts."""
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 
 import numpy as np
@@ -27,6 +28,16 @@ class PluginInfo:
     @property
     def key(self) -> str:
         return f"{self.format}:{self.path}:{self.uid}"
+
+
+def find_scanned(scanned: Iterable[PluginInfo], wanted: PluginInfo) -> PluginInfo | None:
+    """The scanned plug-in a device stands for: same format and uid, the same file when it is there.
+
+    A project file only says which plug-in it uses. The binary that gets loaded is always one the user's own
+    scan found, so a path written in a (possibly hostile) project file is never loaded (`audio.md`).
+    """
+    same = [i for i in scanned if wanted.uid and i.format == wanted.format and i.uid == wanted.uid]
+    return next((i for i in same if i.path == wanted.path), same[0] if same else None)
 
 
 @dataclass(slots=True)

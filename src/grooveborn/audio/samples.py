@@ -8,8 +8,7 @@ import numpy as np
 lazy import soundfile as sf
 
 from grooveborn.audio import dsp
-
-AUDIO_EXTENSIONS = (".wav", ".flac", ".ogg", ".mp3", ".aif", ".aiff", ".opus")
+from grooveborn.core.model import AUDIO_EXTENSIONS  # noqa: F401 - re-exported: one list for core and audio
 
 
 @dataclass(slots=True)

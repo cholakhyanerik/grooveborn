@@ -36,6 +36,16 @@ Project, MIDI and DAWproject files come from anywhere. Treat them as hostile:
 - Validate types and ranges from JSON before use; a bad file must raise a clear error, never crash
   the app or run code. No `eval`, `pickle` or `exec` on file contents.
 - MIDI parsing (`midifile.py`): bounds-check every length before slicing.
+- A `.grooveborn` file keeps its audio inside (`samples/…`, every version wrote it so): any other sample
+  path in one is a crafted file's and becomes "missing" (`""`). A DAWproject's outside file must pass
+  `project_io.local_audio_path()`: a local absolute path to an audio file, checked as text before any
+  file-system call (even `is_file()` on a UNC path connects to that host).
+- Saving (`save_project`, `export_dawproject`) embeds only files with an `AUDIO_EXTENSIONS` suffix; an
+  unreadable one is reported missing, never a failed save.
+- Names and colours: `Project.from_dict` passes the name through `safe_file_stem()` (default save/export paths
+  are built from it) and track colours through `safe_color()` (`#rrggbb` only; they reach Qt stylesheets).
+- Unpacked audio goes into a new folder per load (`MainWindow._temp_dir`), removed on a normal close;
+  `sweep_cache()` removes folders untouched for two days (a running window touches its own every 2 minutes).
 - Limits for very large or compressed-bomb files: see TASKS.md.
 
 ## Exports

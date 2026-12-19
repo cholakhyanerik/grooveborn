@@ -26,7 +26,7 @@ from grooveborn.audio import dsp
 from grooveborn.audio.effects import Effect, create_effect
 from grooveborn.audio.instruments import ALL_OFF, KILL, NOTE_OFF, NOTE_ON, Instrument, create_instrument
 from grooveborn.audio.plugins.base import Transport
-from grooveborn.audio.plugins.host import PluginDevice, create_plugin
+from grooveborn.audio.plugins.host import PluginDevice, PluginLookup, create_plugin
 from grooveborn.audio.samples import SampleStore
 from grooveborn.audio.warp import WarpCache, WarpEntry
 from grooveborn.core.devices import PLUGIN
@@ -141,6 +141,7 @@ class Engine:
         self.warp = WarpCache()
         self.saved_states: dict[str, bytes] = {}  # plug-in state of removed devices (undo restores it)
         self.plugin_errors: dict[str, str] = {}
+        self.plugin_lookup: PluginLookup | None = None  # the user's scanned plug-ins; None loads none
         self._tempo_now = 0.0
 
     # ---- helpers -------------------------------------------------------------
@@ -216,7 +217,8 @@ class Engine:
     # ---- plug-ins (UI thread) ----------------------------------------------------------
     def _new_plugin(self, d: Device, role: str):
         max_block = self.block if self.realtime else max(self.block, 4096)
-        w = create_plugin(role, self.sr, d, self.tbox, max_block, not self.realtime, self.saved_states.pop(d.id, None))
+        w = create_plugin(role, self.sr, d, self.tbox, max_block, not self.realtime, self.saved_states.pop(d.id, None),
+                          self.plugin_lookup)
         if w.error:
             self.plugin_errors[d.id] = w.error
         else:
@@ -768,12 +770,14 @@ class OfflineRenderer:
     from any thread, and close() on the UI thread.
     """
 
-    def __init__(self, p: Project, store: SampleStore, sr: int, block: int = 2048) -> None:
+    def __init__(self, p: Project, store: SampleStore, sr: int, block: int = 2048,
+                 plugin_lookup: PluginLookup | None = None) -> None:
         self.source = p
         self.proj = Project.from_dict(p.to_dict())
         self.proj.loop_enabled = False
         self.block = block
         self.eng = Engine(store, sr, block, realtime=False)
+        self.eng.plugin_lookup = plugin_lookup
         self.eng.warp.synchronous = True
         self.eng.rebuild(self.proj)
 
@@ -811,9 +815,9 @@ class OfflineRenderer:
 
 def render_offline(p: Project, store: SampleStore, sr: int, start_beat: float, end_beat: float,
                    tail_seconds: float = 2.0, solo_track: str | None = None, master_fx: bool = True,
-                   block: int = 2048, progress=None) -> np.ndarray:
+                   block: int = 2048, progress=None, plugin_lookup: PluginLookup | None = None) -> np.ndarray:
     """Render a section of the project to a (frames, 2) float32 array, faster than realtime."""
-    r = OfflineRenderer(p, store, sr, block)
+    r = OfflineRenderer(p, store, sr, block, plugin_lookup)
     try:
         return r.render(start_beat, end_beat, tail_seconds, solo_track, master_fx, progress)
     finally:
