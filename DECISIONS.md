@@ -3,6 +3,69 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-19 (GB-3)
+
+- **GB-1 and GB-2 skipped this session; GB-3 taken instead.** GB-1 needs the product identity from Partner
+  Center, and this session has no browser tool (no Claude in Chrome, no built-in browser), and `store.env` doesn't
+  exist on this machine. GB-2 depends on GB-1. GB-1 now says it needs a browser tool. *Why:* rule 12. The identity
+  values can't be guessed, and a made-up identity would produce a package the Store rejects.
+- **The website copies wholagged's proven setup:** one Worker named `grooveborn` with static assets only,
+  served at `grooveborn.cholakhyanerik.workers.dev` (the account's existing workers.dev subdomain). It has the
+  same strict CSP and headers, Wrangler pinned through `package.json` + lock, and no logs and no telemetry.
+  *Why:* already reviewed and deployed in the owner's other project. A custom domain can come later without
+  changing the pages.
+- **The website is now the only copy of the privacy policy; `store/PRIVACY.md` is removed.** *Why:* two copies
+  drift. The old file was already incomplete: it left out the error log, the settings (recent projects), the
+  plug-in list cache and the recordings in app-data, and it said recordings go "where you choose". The new
+  pages state what the code really does, and `test_web.py` ties the policy to the code (no networking imports;
+  every URL in `src/` named on every page).
+- **The privacy page links only GitHub for now, not the Store.** *Why:* the product has no Store ID until GB-1/GB-4;
+  GB-4 adds the Store link first in every footer.
+- **`web/**` is added to CI's paths, and Dependabot gets an npm entry for `/web`.** *Why:* `test_web.py` checks
+  the site, so changes there must run it. A web commit is rare and cheap (rule 11). Dependabot keeps the one
+  pinned tool current, like uv and the actions.
+- **The favicons come from `make_assets.py` (Qt's `QSvgGenerator` + `draw_logo()`).** *Why:* one logo geometry
+  for every icon. The script also re-encodes the Store tiles byte-for-byte differently with the current Qt
+  (pixels identical, checked), so those weren't committed.
+- **The hy/ru privacy pages differ from wholagged's in two ways.** They address the reader formally (вы / Դուք,
+  not ты / դու), and the Armenian writes loanwords in Armenian script (հավելված, անալիտիկա, դիտարկիչ). `cookie`,
+  `issue` and `IP` stay Latin. *Why:* `i18n.md` and Grooveborn's own UI strings do it this way. The same review
+  made the Armenian Store listing formal too (rule 6).
+- **Two security bugs found by the GB-3 reviews were fixed in the same version** (rule 6), not filed: a
+  project file could load a native plug-in from any path, network shares included, and sample paths in project
+  and DAWproject files could make Windows connect to another computer.
+  - **Plug-ins match the scan by (format, uid), preferring the same file.** The project's own path is never
+    loaded; the scanned file is. *Why:* a project moved to another computer still finds the same installed
+    plug-in, and a hostile one can only pick among plug-ins the user already installed and scanned.
+  - **Without a lookup the engine loads no plug-in at all.** *Why:* a secure default. Every real caller (main
+    window, export, `render_offline`) passes the registry; tests pass their own.
+  - **External sample paths: local absolute paths still load** (older saves), anything else becomes missing.
+    *Why:* rule 4 for old projects, and the check is pure text, so no path is touched before it's accepted.
+- **Unpacked audio goes into a new folder per load and is removed on a normal close; recordings are not
+  removed.** *Why:* the project file holds its own copy of unpacked audio. Recordings of an unsaved project
+  may still be wanted, and deleting a user's takes is not this task's decision. Folders left by a crash or older
+  versions are swept at start when untouched for two days; a running window touches its own every 2 minutes,
+  so another window's folders are never swept.
+- **A focused re-audit of those fixes found three more ways a file could reach the network or the user's files**,
+  also fixed now (rule 6): HTML-looking names in labels, tooltips and message boxes (`<img src="//host/…">`), track
+  colours pasted into stylesheets (`url(//host/…)`), and project names as default save paths (`\\host\share`).
+  - **Plain-text helpers at display time** (`plain_label`, `plain_tip`, `show_message`), not stripping `<` from
+    names on load. *Why:* names stay exactly as the user wrote them; a test walks the whole window.
+  - **`.grooveborn`: every outside sample path is "missing"; saves embed only audio files.** *Why:* every
+    version has stored audio inside the file, so only a crafted file has outside paths (rule 4 holds). A
+    DAWproject's outside file must be a local audio file.
+  - **Accepted, not changed:** mapped network drive letters (the user set them up); a project choosing which
+    *scanned* plug-in to instantiate and handing it a state blob (as in every DAW); the plug-in install path
+    stored in projects (the policy says so).
+- **`errors.log` rotates at 1 MB into one `errors.old.log`.** *Why:* bounded, and the newest errors stay readable.
+- **App data stays in the roaming AppData folder.** *Why:* moving it to local AppData needs a migration of
+  `plugins.json` and the autosave; it's a design choice, not a defect. A domain roaming profile is rare for
+  this app's users.
+- **Not changed on a subagent's suggestion: `.claude/settings.json` deny rules and `guard.py`'s secret list**
+  (Wrangler's account cache, `.dev.vars`). *Why:* they govern what Claude may do, so the owner decides; the
+  files are git-ignored meanwhile, and the commit-time scan still covers what gets staged.
+- **Version 0.1.2 (patch).** *Why:* fixes, docs and infrastructure; no new app feature.
+
 ## 2026-12-19
 
 - **The Claude tooling follows the owner's other project (wholagged):** the same layout of agents, skills, hooks,

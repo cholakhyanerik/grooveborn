@@ -1,6 +1,6 @@
 [project]
 name = "grooveborn"
-version = "0.1.1"
+version = "0.1.2"
 description = "Grooveborn — a fast, cross-platform music production studio (DAW)"
 readme = "README.md"
 authors = [{ name = "Erik Cholakhyan" }]

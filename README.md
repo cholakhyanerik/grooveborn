@@ -76,8 +76,9 @@ src/grooveborn/
   ui/        main window, arrangement, piano roll, step sequencer, mixer, devices, browser, dialogs
   i18n.py, i18n_strings.py   translations (hy / ru / en)
 packaging/   PyInstaller spec, MSIX manifest + build script, icons
-store/       Microsoft Store listing texts, privacy policy, screenshots
-tests/       pytest suite (core, engine, plug-in mocks, i18n, UI smoke tests, packaging, Claude tooling)
+store/       Microsoft Store listing texts and screenshots
+web/         privacy-policy website (Cloudflare Workers static assets)
+tests/       pytest suite (core, engine, plug-in mocks, i18n, UI smoke tests, packaging, website, Claude tooling)
 .claude/     Claude Code agents, skills, hooks and path-scoped rules
 ```
 
@@ -95,7 +96,9 @@ tests/       pytest suite (core, engine, plug-in mocks, i18n, UI smoke tests, pa
 * The Microsoft Store package is an MSIX built on Windows (Windows SDK) with
   `powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1` (`-Register` installs it locally).
 * The Store identity comes from `packaging/windows/store.env` (git-ignored; template `store.env.example`).
-* Listing texts (en/ru/hy), screenshots and the privacy policy are in [store/](store/).
+* Listing texts (en/ru/hy) and screenshots are in [store/](store/).
+* Privacy policy: https://grooveborn.cholakhyanerik.workers.dev/privacy/ (also in Armenian and Russian);
+  source in [web/](web/), deployed with Wrangler (`.claude/rules/web.md`).
 * macOS (`Grooveborn.app`) and Linux use the same PyInstaller spec:
   `uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean`.
 

@@ -37,7 +37,8 @@ _Nothing in progress._
 
 ### GB-1 · Store: Grooveborn's product identity in `store.env`
 `chore` · `P1` · `XS` · STORE · depends on: —
-`build_msix.ps1` needs the package identity; without it no Store package can be built.
+`build_msix.ps1` needs the package identity; without it no Store package can be built. Needs a browser tool in
+the session (Claude in Chrome with the owner signed in); without one, take the next card.
 - [ ] Partner Center (the owner's signed-in browser) → Grooveborn → Product identity; reserve the name
       "Grooveborn" first if the product doesn't exist yet
 - [ ] `packaging/windows/store.env` filled from `store.env.example` (git-ignored, never committed)
@@ -50,17 +51,12 @@ The packaged app runs from a read-only install folder with its own app-data: pat
       close and reopen the project; scan plug-ins
 - [ ] no errors in `errors.log`; anything broken is fixed; the test package is removed afterwards
 
-### GB-3 · Privacy-policy page on Cloudflare in hy/ru/en
-`feature` · `P1` · `S` · WEB · depends on: —
-The Store needs a public privacy-policy URL; web means Cloudflare (rule 16).
-- [ ] `web/` with static pages from `store/PRIVACY.md` in en, ru and hy (Workers static assets,
-      `wrangler.json`, Wrangler pinned)
-- [ ] deployed (workers.dev or the owner's domain); the URL in `store/listing.md` and README
-- [ ] `.claude/rules/web.md` with `paths:` and a row in CLAUDE.md
-
 ### GB-4 · Store: submit Grooveborn
-`chore` · `P1` · `S` · STORE · depends on: GB-2, GB-3, GB-5
-- [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, screenshots, privacy URL, capability notes
+`chore` · `P1` · `S` · STORE · depends on: GB-2, GB-5
+- [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, screenshots, privacy URL (in `store/listing.md`),
+      capability notes
+- [ ] the Store page (`https://apps.microsoft.com/detail/<Store ID>`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
+      first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
 
 ### GB-5 · Store screenshots in Armenian and Russian

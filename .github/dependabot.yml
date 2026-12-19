@@ -16,3 +16,13 @@ updates:
       python-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+
+  - package-ecosystem: npm # web/: Wrangler, the website's only tool (.claude/rules/web.md)
+    directory: /web
+    schedule:
+      interval: monthly # only needed to deploy; each PR runs CI
+    cooldown:
+      default-days: 7 # a release has been public for a week before it runs with the owner's Cloudflare login
+    groups:
+      web:
+        patterns: ["*"]

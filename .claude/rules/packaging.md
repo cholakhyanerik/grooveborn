@@ -44,7 +44,7 @@ paths:
 - The owner already has a Partner Center developer account that publishes apps: never plan an account
   registration. The Store signs the uploaded MSIX; no code-signing certificate in the repo.
 - Listing texts: `store/listing.md` (en-us, ru-ru, hy-am); screenshots: `store/screenshots/`;
-  privacy policy: `store/PRIVACY.md` (must stay true: no data collection, no network).
+  privacy policy: the website in `web/` (URL in the listing; must stay true: `web.md`).
 - "What's new" for a submission comes from the CHANGELOG entry, in all three languages.
 - The release procedure is the `store-release` skill.
 

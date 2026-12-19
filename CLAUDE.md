@@ -26,9 +26,10 @@ src/grooveborn/
   ui/           main_window, arrangement, piano_roll, step_seq, mixer, devices, browser, dialogs, transport,
                 widgets, plugins_ui, context (Document -> Engine -> views), theme (design tokens + stylesheet)
   i18n.py, i18n_strings.py   tr("key") and the hy / ru / en tables
-tests/          core, engine, plug-in mocks, headless UI, i18n, packaging, Claude tooling
+tests/          core, engine, plug-in mocks, headless UI, i18n, packaging, website, Claude tooling
 packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
-store/          Microsoft Store listing (en/ru/hy), privacy policy, screenshots
+store/          Microsoft Store listing (en/ru/hy), screenshots
+web/            the privacy-policy website (hy/ru/en): Cloudflare Workers static assets, Wrangler pinned
 .claude/        agents/, skills/, hooks/, rules/, settings.json        .github/  workflows/ci.yml, dependabot.yml
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md · THIRD_PARTY_NOTICES.md
 ```
@@ -54,6 +55,7 @@ uv tree --outdated --depth 1 --all-groups · uv audit --preview-features audit-c
 uv version --bump patch|minor             # then the same __version__ in src/grooveborn/__init__.py
 uv run python .claude/skills/run-app/snap.py --out <dir>  # headless screenshots in hy/ru/en
 uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
+npm ci --ignore-scripts --prefix web && node web/node_modules/wrangler/bin/wrangler.js deploy -c web/wrangler.json  # the site
 uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean                 # app folder / .app
 powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1         # Store MSIX (Windows SDK)
 ```
@@ -85,7 +87,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 9. **Security is a top priority.** *Why:* the repo is public and the app runs on users' PCs.
    - Project, MIDI, DAWproject and audio files are untrusted input; plug-ins are native code the user chose:
      validate, bound, never `eval`/`pickle`; the scanner stays in a child process (`core.md`, `audio.md`).
-   - The app makes no network calls and collects no data; `store/PRIVACY.md` must stay true.
+   - The app makes no network calls and collects no data; the privacy policy (`web/public/`) must stay true
+     (`web.md`, `tests/test_web.py`).
    - No secrets in the repo: `store.env`, signing keys (`.pfx`), tokens and `.env` are git-ignored, and the
      guard hook scans every `git add`/`commit`/`push`.
    - The owner's private details (business, tax and bank data, address, phone, email) never appear in the repo,
@@ -111,9 +114,9 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 15. **Follow the project's design** (`ui/theme.py` tokens, existing widgets) and improve the UI/UX where possible;
     check visible changes in all three languages (`run-app`). Larger UX ideas become `ux` cards.
     *Why:* one consistent, professional look. Details: `ui.md`.
-16. **Web means Cloudflare.** Grooveborn has no web part yet. Anything web (website, privacy-policy page,
-    downloads, update feed) is hosted on Cloudflare (Workers with static assets, R2, DNS, Registrar for domains),
-    lives in `web/` and gets a `.claude/rules/web.md`. The app itself still makes no network calls.
+16. **Web means Cloudflare.** Anything web (website, privacy-policy page, downloads, update feed) is hosted on
+    Cloudflare (Workers with static assets, R2, DNS, Registrar for domains) and lives in `web/` (`web.md`).
+    The app itself still makes no network calls.
     *Why:* one provider for hosting, data and domains.
 17. **CLAUDE.md stays short:** about 200 lines, 400 at most.
     *Why:* it loads into every session in full; a long file eats context and its rules are followed worse.
@@ -150,6 +153,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 | `python.md` | `**/*.py`, `pyproject.toml` | Python 3.15 style, dependencies, error handling, lint |
 | `tests.md` | `tests/**` | offline tests, headless UI, mocks, what every change needs |
 | `ci.md` | `.github/**` | what CI runs, the Actions budget, workflow security |
+| `web.md` | `web/**`, `test_web.py` | the Cloudflare site, Wrangler, page rules, keeping the privacy policy true |
 | `docs.md` | README, CHANGELOG, TASKS, DECISIONS, SECURITY, notices | formats of the project documents |
 | `claude-tooling.md` | `.claude/**`, `CLAUDE.md`, hook tests | hooks, agents, skills, rules-file format |
 

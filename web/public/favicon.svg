@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="256" height="256"
+ viewBox="0 0 256 256"
+ xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" baseProfile="tiny">
+<title>Grooveborn</title>
+<desc>Generated with Qt</desc>
+<defs>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="256" y2="256" id="gradient1">
+    <stop offset="0" stop-color="#ffa53d" stop-opacity="1" />
+    <stop offset="0.55" stop-color="#ff5a5f" stop-opacity="1" />
+    <stop offset="1" stop-color="#c2257a" stop-opacity="1" />
+</linearGradient>
+</defs>
+<g fill="none" stroke="black" stroke-width="1" fill-rule="evenodd" stroke-linecap="square" stroke-linejoin="bevel" >
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="url(#gradient1)" stroke="none" transform="matrix(1,0,0,1,0,0)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal" 
+>
+<path vector-effect="none" fill-rule="evenodd" d="M8,64 C8,33.0721 33.0721,8 64,8 L192,8 C222.928,8 248,33.0721 248,64 L248,192 C248,222.928 222.928,248 192,248 L64,248 C33.0721,248 8,222.928 8,192 L8,64 Z "/>
+</g>
+
+<g fill="none" stroke="#ffffff" stroke-opacity="1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,0,0)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal" 
+>
+<path vector-effect="none" fill-rule="evenodd" d="M184.688,80.4322 C171.114,64.272 150.756,54 128,54 C87.1309,54 54,87.1309 54,128 C54,168.869 87.1309,202 128,202 C153.075,202 175.238,189.528 188.622,170.449 "/>
+<path vector-effect="none" fill-rule="evenodd" d="M112,128 L113.915,126.123 L115.831,124.292 L117.746,122.552 L119.662,120.947 L121.577,119.515 L123.493,118.292 L125.408,117.308 L127.323,116.587 L129.239,116.148 L131.154,116 L133.07,116.148 L134.985,116.587 L136.901,117.308 L138.816,118.292 L140.731,119.515 L142.647,120.947 L144.562,122.552 L146.478,124.292 L148.393,126.123 L150.309,128 L152.224,129.877 L154.139,131.708 L156.055,133.448 L157.97,135.053 L159.886,136.485 L161.801,137.708 L163.717,138.692 L165.632,139.413 L167.548,139.852 L169.463,140 L171.378,139.852 L173.294,139.413 L175.209,138.692 L177.125,137.708 L179.04,136.485 L180.956,135.053 L182.871,133.448 L184.786,131.708 L186.702,129.877 L188.617,128 L188.617,170.445 "/>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal" 
+>
+</g>
+</g>
+</svg>

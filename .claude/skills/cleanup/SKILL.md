@@ -13,5 +13,5 @@ description: Remove temporary and generated junk (caches, build output, temp/bac
    scripts in the session scratchpad, `git worktree`s (`git worktree remove <path>`), stopped app runs.
    Keep files the user asked for.
 
-Never delete `.venv`, `.git`, `uv.lock` or tracked files, and never `git clean -x` (it deletes `.venv`;
+Never delete `.venv`, `.git`, `web/node_modules`, `uv.lock` or tracked files, and never `git clean -x` (it deletes `.venv`;
 the guard hook blocks it).

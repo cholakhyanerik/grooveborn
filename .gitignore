@@ -24,3 +24,11 @@ credentials*.json
 
 # personal Claude Code settings
 .claude/settings.local.json
+
+# The website's tools (web/): installed by `npm ci`, and Wrangler's local state (its account cache holds private details)
+node_modules/
+.wrangler/
+.dev.vars*
+
+# personal editor settings
+.vscode/

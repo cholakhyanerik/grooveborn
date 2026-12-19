@@ -15,6 +15,7 @@ on:
       - "uv.lock"
       - ".python-version"
       - "packaging/**"
+      - "web/**" # tests/test_web.py
       - ".github/workflows/**"
   pull_request:
     paths: *code-paths

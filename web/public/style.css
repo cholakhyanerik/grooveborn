@@ -1,0 +1,106 @@
+/* Grooveborn's website: the app's own design tokens (src/grooveborn/ui/theme.py: BG, BG2, LINE, TEXT, TEXT_DIM, ACCENT, ACCENT2). */
+:root {
+  color-scheme: dark;
+  --bg: #14161b;
+  --card: #1b1e25;
+  --border: #343a47;
+  --text: #dfe3ea;
+  --muted: #8a93a3;
+  --accent: #ff7a3d;
+  --link: #ffb347;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans Armenian", sans-serif;
+  overflow-wrap: break-word; /* a long path or URL never widens a narrow phone screen */
+}
+
+header, main, footer {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lang { display: flex; gap: 0.5rem; }
+
+.lang a {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.lang a:hover, .lang a:focus-visible { color: var(--text); }
+.lang a[aria-current="page"] { border-color: var(--accent); color: var(--text); }
+
+main { padding-top: 0.5rem; padding-bottom: 2rem; }
+
+h1 { margin: 1.5rem 0 0.25rem; font-size: 2rem; line-height: 1.25; }
+
+h2 {
+  margin: 2rem 0 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.2rem;
+}
+
+.updated { margin-top: 0; color: var(--muted); }
+
+.lead {
+  padding: 1rem 1.25rem;
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+}
+
+ul { padding-left: 1.25rem; }
+li + li { margin-top: 0.4rem; }
+
+code {
+  padding: 0.05rem 0.3rem;
+  background: var(--card);
+  border-radius: 4px;
+  font: 0.9em/1.4 Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+
+a { color: var(--link); }
+a:hover { color: var(--text); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+footer {
+  padding-top: 1.25rem;
+  padding-bottom: 2rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+}

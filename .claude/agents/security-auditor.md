@@ -18,7 +18,7 @@ findings; don't edit files.
 - **Plug-ins**: ctypes hosts (`audio/plugins/`): pointer and length checks, lifetime of callbacks,
   thread rules; the scanner must stay a separate process; no plug-in path taken from a project file.
 - **Subprocess**: argument lists only, no `shell=True`, no user text in a command line.
-- **Privacy**: no network calls and no telemetry in the app (`store/PRIVACY.md` must stay true);
+- **Privacy**: no network calls and no telemetry in the app (the privacy policy in `web/public/` must stay true, `web.md`);
   recordings and projects stay local.
 - **Secrets**: nothing secret in the tree or history (`store.env`, `.pfx`, tokens); `.gitignore`
   and `.claude/hooks/guard.py` cover them; the owner's private details never appear anywhere.
@@ -26,6 +26,9 @@ findings; don't edit files.
 - **CI**: least `permissions`, SHA-pinned actions, `persist-credentials: false`, no
   `pull_request_target` with PR code.
 - **MSIX**: capabilities limited to `runFullTrust` and `microphone`.
+- **Website** (`web/`, `web.md`): the CSP and headers in `_headers`, nothing but the listed files in
+  `web/public/`, Wrangler pinned with its lock and installed without scripts, no Cloudflare token in the repo
+  or CI, no login email or account cache committed; the policy pages still match the code.
 
 ## Report
 Findings by severity (`critical`, `high`, `medium`, `low`), each with `file:line`, the attack or

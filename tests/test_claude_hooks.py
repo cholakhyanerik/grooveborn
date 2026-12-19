@@ -291,3 +291,15 @@ def test_post_edit_claude_md_limits():
 def test_post_edit_python_syntax(tmp_path):
     assert post_edit.check_python(tmp_path / "a.py", "x = 1\n") == ""
     assert post_edit.check_python(tmp_path / "a.py", "def f(:\n")
+
+
+def test_cleanup_leaves_tool_folders_alone(tmp_path, monkeypatch):
+    """`web/node_modules` has many `dist/` and `build/` folders that are code, not junk (rule 10)."""
+    spec = importlib.util.spec_from_file_location("skill_cleanup", HOOKS.parent / "skills" / "cleanup" / "cleanup.py")
+    cleanup = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cleanup)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    for junk in ("build", "web/node_modules/pkg/dist", "web/node_modules/pkg/build", ".wrangler/tmp/x.log"):
+        (tmp_path / junk).mkdir(parents=True)
+    monkeypatch.setattr(cleanup, "ROOT", tmp_path)
+    assert cleanup.find_junk() == [tmp_path / "build"]

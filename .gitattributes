@@ -1,0 +1,2 @@
+# The website is deployed from whichever checkout runs Wrangler: keep its files byte-identical everywhere.
+web/** text=auto eol=lf

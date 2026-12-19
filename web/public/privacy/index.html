@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Grooveborn</title>
+<meta name="description" content="Grooveborn collects no personal data and makes no network connections. What the app keeps on your computer, and what it never does.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/privacy/"><img src="/favicon.svg" alt="" width="36" height="36">Grooveborn</a>
+  <nav class="lang" aria-label="Language">
+    <a href="/privacy/" lang="en" hreflang="en" aria-current="page">English</a>
+    <a href="/hy/privacy/" lang="hy" hreflang="hy">Հայերեն</a>
+    <a href="/ru/privacy/" lang="ru" hreflang="ru">Русский</a>
+  </nav>
+</header>
+<main>
+<h1>Privacy policy</h1>
+<p class="updated">Last updated: 20 December 2026</p>
+<p class="lead"><strong>Grooveborn collects no personal data.</strong> It has no accounts, no analytics, no ads and no
+telemetry. It makes no network connections, and it sends nothing about you to its author or to anyone else.</p>
+
+<h2>Microphone and MIDI</h2>
+<ul>
+  <li>Grooveborn listens to your microphone or your audio interface's inputs only while you record audio. The sound
+    goes into the recording on your computer and nowhere else.</li>
+  <li>It receives notes and controller moves from the MIDI input you select, so you can play and record with it.
+    What you play is kept only if you record it into a project.</li>
+</ul>
+
+<h2>What stays on your computer</h2>
+<p>Everything the app makes or keeps stays on your computer. Nothing of it is uploaded.</p>
+<ul>
+  <li><strong>Projects and exports</strong> are saved where you choose. A project file contains the audio it uses,
+    recordings included, and the name, settings and install location of each plug-in it uses; keep that in mind
+    when you share one.</li>
+  <li><strong>The app's own folder</strong> (its app-data folder) holds your recordings, a list of the plug-ins it
+    found (their names and where they are installed, the plug-in folders you add and any scan errors) and the audio
+    it unpacks when you open or import a project, which is deleted when you close the app normally.</li>
+  <li><strong>An automatic backup</strong> of the open project is saved there every two minutes while it has unsaved
+    changes, so you can recover your work after a crash. It is deleted when you close the app normally.</li>
+  <li><strong>An error log</strong> (<code>errors.log</code>) is written there only when something unexpected goes
+    wrong. It holds the technical details of the error, which can include the names and locations of files on your
+    computer. It is never sent anywhere; the error message shows where it is, so you can attach it to a bug report
+    yourself if you want to.</li>
+  <li><strong>Settings:</strong> the interface language, your audio, MIDI and export settings, the window layout, the
+    folders you add to the Browser panel, the folders you last used to open, import, save and export files, and the
+    list of recently opened projects (their locations on your computer). Until you choose a language, the app reads
+    your system's language setting when it starts.</li>
+</ul>
+<p>When you uninstall the Microsoft Store version, Windows normally removes the app's folder and settings with it.</p>
+
+<h2>Plug-ins</h2>
+<p>VST3 and CLAP plug-ins are programs made by other companies and people. When you ask Grooveborn to scan for them,
+it looks in the standard plug-in folders, the folders named in the CLAP_PATH and VST3_PATH environment variables and
+the folders you add, and checks each plug-in in a separate process. It loads only plug-ins your scan found: the ones
+you choose, and those a project you open uses. A plug-in file named inside a project is never loaded. What a plug-in
+itself does, for example checking its licence online, is up to
+its maker and their privacy policy.</p>
+
+<h2>What the app does not do</h2>
+<ul>
+  <li>no accounts and no sign-in;</li>
+  <li>no analytics, telemetry or automatic crash reports;</li>
+  <li>no ads and no tracking;</li>
+  <li>no network connections: it doesn't check for updates or update itself (the Microsoft Store updates its
+    version), and it ignores network locations written in project files;</li>
+  <li>it reads only what you open or browse in it (the Browser panel starts in your Music folder), the plug-ins
+    your scan found, and its own folder and settings.</li>
+</ul>
+
+<h2>Links in the app</h2>
+<p>The <em>Support Grooveborn</em> menu command and the buttons in the <em>About Grooveborn</em> window open GitHub
+pages in your browser (github.com/sponsors/cholakhyanerik and github.com/cholakhyanerik/grooveborn), only when you click them.
+GitHub's own privacy policy applies there.</p>
+
+<h2>Where you get the app</h2>
+<p>Wherever you get Grooveborn from (the Microsoft Store or GitHub), that service handles the download and updates
+under its own privacy policy; the app itself sends it nothing.</p>
+
+<h2>This website</h2>
+<p>This is a static page hosted on Cloudflare. It sets no cookies and runs no scripts or analytics. To deliver and
+protect the page, Cloudflare processes the technical data of each request, such as your IP address, under
+<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>. Cloudflare also asks your browser to
+report connections to this page that fail.</p>
+
+<h2>Children</h2>
+<p>The app collects no data from anyone, children included.</p>
+
+<h2>Changes to this policy</h2>
+<p>If the app ever starts to handle data differently, this page will change before the release that does so, with a
+new date at the top. Every earlier version is in the
+<a href="https://github.com/cholakhyanerik/grooveborn/commits/main/web/public">project's history on GitHub</a>.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy: <a href="https://github.com/cholakhyanerik/grooveborn/issues">open an issue on GitHub</a>.
+Issues are public, so don't put personal details in them.</p>
+</main>
+<footer>
+  <p><a href="https://github.com/cholakhyanerik/grooveborn">Grooveborn on GitHub</a> · all rights reserved</p>
+</footer>
+</body>
+</html>

@@ -9,10 +9,10 @@ paths:
 - `.github/workflows/ci.yml`: `uv sync --locked` + `uv run pytest`.
   - Push to `main`: Ubuntu + Windows. Pull requests and manual runs: + macOS.
   - Only when code-relevant paths change (`src`, `tests`, `.claude/hooks`, `.claude/rules`,
-    `.claude/agents`, `CLAUDE.md`, `pyproject.toml`, `uv.lock`, `.python-version`, `packaging`,
+    `.claude/agents`, `CLAUDE.md`, `pyproject.toml`, `uv.lock`, `.python-version`, `packaging`, `web`,
     workflows). Docs-only commits and tags run nothing.
 - `.github/dependabot.yml`: weekly; GitHub Actions in one grouped PR; uv minor+patch in one grouped
-  PR, each major in its own PR. Their PRs run CI on all three OSes before merge.
+  PR, each major in its own PR; npm in `/web` (Wrangler, `web.md`) in one PR. Their PRs run CI on all three OSes before merge.
 - After a push, check the run once: `gh run list --limit 1`, then `gh run watch <id> --exit-status`.
 
 ## Budget (rule 11: the owner runs Actions in many repositories)

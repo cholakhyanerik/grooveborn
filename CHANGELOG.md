@@ -4,6 +4,52 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.2] - 2026-12-20
+
+### Security
+- Opening a project file can no longer load a plug-in from a path written inside it. Plug-ins load only
+  from your own plug-in scan, matched by format and ID. A plug-in the scan hasn't found is bypassed, and the
+  device panel says why. Before, a crafted project could make Grooveborn run a library from anywhere,
+  including a network share. (GB-3)
+- Project and DAWproject files can no longer make Grooveborn contact another computer. Network paths
+  (`\\server\share\…`), device paths, relative paths and `..` paths in them are treated as missing files and never
+  opened, not even checked. (GB-3)
+- Names in a project, DAWproject or MIDI file (tracks, patterns, samples, plug-ins, parameters) are always shown
+  as plain text. Before, a name written as HTML could make a label or tooltip load a picture from another
+  computer as soon as the file was opened. Track colours must be real colours, which closes the same hole in the
+  mixer. (GB-3)
+- A project's name can no longer point Save As or Export at a network share. Saving embeds only audio files,
+  so a crafted project can't make you send back a document from your computer. (GB-3)
+- Damaged plug-in data in a project (state, parameter list) or in the plug-in list can no longer stop a
+  project from opening or leave a plug-in loaded in the background. (GB-3)
+
+### Added
+- Grooveborn's privacy policy is online in English, Armenian and Russian:
+  https://grooveborn.cholakhyanerik.workers.dev/privacy/. The static page has no cookies, scripts or analytics. (GB-3)
+
+### Fixed
+- The privacy policy now describes exactly what Grooveborn keeps on your computer. That includes the
+  recordings and unpacked audio in its own folder, the plug-in list, the error log (never sent), every setting
+  with your recent projects and last-used folders, and the plug-in details inside a project file. The old text
+  left these out. (GB-3)
+- Audio unpacked when you open a project or import a DAWproject is deleted when you close the app. Before, it
+  stayed in the app's folder forever. Each opened project now has its own folder, so two open Grooveborn
+  windows no longer overwrite each other's files. Folders left by a crash or an older version are removed
+  after two days. (GB-3)
+- `errors.log` no longer grows without limit: above 1 MB it becomes `errors.old.log`. (GB-3)
+- The Armenian Microsoft Store listing now addresses the reader formally, like the app, and the Russian and
+  Armenian listings have their "What's new" line. (GB-3)
+
+### Developer
+- `web/`: a Cloudflare Worker with static assets only. Wrangler is pinned with its lock and runs without
+  install scripts. Dependabot proposes updates monthly, at least 7 days after a release.
+  `.claude/rules/web.md` describes the setup. (GB-3)
+- `tests/test_web.py` checks the site's security headers, published files, links, translations and the
+  Wrangler pin. It also ties the policy to the code: no networking code, every link the app opens and every
+  setting it keeps must be named. (GB-3)
+- `packaging/make_assets.py` also writes the website's favicons from the app logo; the `cleanup` skill leaves
+  `node_modules` and `.wrangler` alone; `finish-task` deploys the site when it changes. (GB-3)
+
 ## [0.1.1] - 2026-12-19
 
 ### Fixed
@@ -36,5 +82,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.2]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/cholakhyanerik/grooveborn/releases/tag/v0.1.0

@@ -18,4 +18,5 @@ paths:
 - Old project files: when the format changes, add a fixture saved in the old format and test that it
   still loads (rule 4).
 - Repo rules are tests too: `test_i18n.py` (three languages), `test_packaging.py` (versions),
-  `test_claude_md.py` (CLAUDE.md size and rules files), `test_claude_hooks.py` (the guard hook).
+  `test_claude_md.py` (CLAUDE.md size and rules files), `test_claude_hooks.py` (the guard hook),
+  `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking).

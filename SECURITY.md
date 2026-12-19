@@ -26,4 +26,4 @@ Only the latest release (the Microsoft Store version and the `main` branch) gets
 - Bugs inside third-party plug-ins themselves (a plug-in is native code you choose to load).
 - Problems that need an attacker who already controls your computer.
 
-Grooveborn makes no network connections and collects no data ([privacy policy](store/PRIVACY.md)).
+Grooveborn makes no network connections and collects no data ([privacy policy](https://grooveborn.cholakhyanerik.workers.dev/privacy/)).

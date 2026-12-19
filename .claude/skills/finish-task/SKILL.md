@@ -11,7 +11,7 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
 1. **Verify.** `uv run pytest` passes. UI changed? Run the `run-app` skill and look at the screenshots
    in hy, ru and en. Audio changed? Render the demo (`test_engine.py`) and compare block time.
 2. **Review.** Beyond a trivial change, run the `code-reviewer` subagent; add `security-auditor` when
-   file loading, plug-ins, subprocesses, dependencies, packaging, workflows or hooks changed, and
+   file loading, plug-ins, subprocesses, dependencies, packaging, workflows, hooks or `web/` changed, and
    `perf-auditor` for audio or painting code. Fix every `blocker`/`should-fix` and `critical`/`high`/
    `medium` finding, then verify again.
 3. **TASKS.md** (rule 5). Delete the finished card. Add cards for new work you found (small, with
@@ -34,6 +34,8 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
     Then `git tag vX.Y.Z` (the new version) and `git push origin vX.Y.Z`; a tag never moves once pushed.
     If CI ran, check it once: `gh run watch <id> --exit-status`. Red: fix it now (rule 6) and ship
     the fix the same way, as the next patch version.
+    **Website:** if `web/public/` or `web/wrangler.json` changed, deploy it now and check the live headers
+    (`.claude/rules/web.md`): the policy must change online before the release it describes.
 11. **Store.** If the app itself changed and the change is worth a Store update, follow `store-release`
     (when two tasks ship in one session, one release covers both).
 12. **Clean up.** Run the `cleanup` skill (rule 10).

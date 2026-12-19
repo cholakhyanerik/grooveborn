@@ -1,6 +1,6 @@
 """Delete build/test leftovers and temp files from the repo (CLAUDE.md rule 10).
 
-Removes only known junk that git does not track, and never touches .git or .venv. Untracked files
+Removes only known junk that git does not track, and never touches .git, .venv, node_modules or .wrangler. Untracked files
 that don't match a junk pattern are listed, not deleted: they may be new work. Stops without
 deleting anything if git fails.
 
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-KEEP = {".git", ".venv"}
+KEEP = {".git", ".venv", "node_modules", ".wrangler"}  # tools' own trees: their dist/ and build/ are code
 JUNK_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "build", "dist", "htmlcov"}
 JUNK_DIR_SUFFIXES = (".egg-info",)
 JUNK_FILES = {".coverage", "nul", "Thumbs.db", ".DS_Store"}
