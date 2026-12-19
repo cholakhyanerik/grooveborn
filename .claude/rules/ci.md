@@ -36,5 +36,7 @@ paths:
 ## Pitfalls
 - `astral-sh/setup-uv` no longer publishes moving major tags (`v10`): always pin an exact release.
 - Linux runners need `libportaudio2 libegl1 libxkbcommon0 libgl1` for sounddevice and headless Qt.
+- A pushed tag runs the workflow file *of the tagged commit*: `v0.1.0` still has the old "every push"
+  workflow, so re-pushing it starts a full run; cancel such a run (`gh run cancel <id>`).
 - Docs-only commits don't run CI, so renaming a file a rules glob names (README, CHANGELOG,
   `store/listing.md`) is caught only locally: the Stop hook runs the tests on every rename or delete.
