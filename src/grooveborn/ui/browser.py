@@ -37,13 +37,24 @@ class Browser(QWidget):
     def __init__(self, ctx, parent=None) -> None:
         super().__init__(parent)
         self.ctx = ctx
-        tabs = QTabWidget()
+        self.tabs = tabs = QTabWidget()
         tabs.addTab(self._files_tab(), tr("browser.files"))
         tabs.addTab(self._instruments_tab(), tr("browser.instruments"))
         tabs.addTab(self._plugins_tab(), tr("browser.plugins"))
+        # Armenian and Russian titles are longer than English ones: in a narrow panel the tabs elide
+        # their text instead of hiding the last tab behind scroll arrows.
+        tabs.setUsesScrollButtons(False)
+        tabs.setElideMode(Qt.TextElideMode.ElideRight)
+        for i in range(tabs.count()):
+            tabs.setTabToolTip(i, tabs.tabText(i))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(tabs)
+
+    def preferred_width(self) -> int:
+        """The width at which every tab title shows in full, in the current language."""
+        bar = self.tabs.tabBar()
+        return sum(bar.tabSizeHint(i).width() for i in range(bar.count())) + 2
 
     def _files_tab(self) -> QWidget:
         w = QWidget()

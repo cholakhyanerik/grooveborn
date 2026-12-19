@@ -4,10 +4,10 @@
 <p align="center"><b>Fast, cross-platform music studio</b> · Windows · macOS · Linux<br>
 UI in Հայերեն · Русский · English</p>
 
-Grooveborn is a digital audio workstation written in Python 3.15 with Qt (PySide6).
-Program beats in the step sequencer, play the built-in synth, drums and sampler,
-record audio and MIDI, mix with effects, sends and automation, and export your
-song. The first store release targets the **Microsoft Store**.
+- A digital audio workstation written in Python 3.15 with Qt (PySide6).
+- Program beats in the step sequencer, play the built-in synth, drums and sampler, record audio and MIDI.
+- Mix with effects, sends and automation, use your VST3/CLAP plug-ins, export your song.
+- Released through the **Microsoft Store** first; macOS and Linux run from source.
 
 ![Grooveborn](store/screenshots/01-arrangement.png)
 
@@ -48,9 +48,8 @@ uv remove <package>     # remove a dependency
 uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 ```
 
-MIDI keyboards work out of the box on Windows. On macOS/Linux install the
-optional extra: `uv sync --extra midi`. On Linux PortAudio must be present
-(`sudo apt install libportaudio2`).
+- MIDI keyboards work out of the box on Windows; on macOS/Linux: `uv sync --extra midi`.
+- Linux needs PortAudio: `sudo apt install libportaudio2`.
 
 ## Using Grooveborn
 
@@ -78,53 +77,39 @@ src/grooveborn/
   i18n.py, i18n_strings.py   translations (hy / ru / en)
 packaging/   PyInstaller spec, MSIX manifest + build script, icons
 store/       Microsoft Store listing texts, privacy policy, screenshots
-tests/       pytest suite (core, engine, i18n completeness, UI smoke tests, export)
+tests/       pytest suite (core, engine, plug-in mocks, i18n, UI smoke tests, packaging, Claude tooling)
+.claude/     Claude Code agents, skills, hooks and path-scoped rules
 ```
 
-### Architecture in one minute
+### How it works
 
-* **Document** holds the project (pure dataclasses). Every edit runs inside
-  `doc.edit(...)` / `begin()`…`commit()`, which snapshots the project for
-  undo and notifies listeners with a scope (`content`, `params`, …).
-* **Engine** compiles the project into an immutable snapshot of sample-accurate
-  note/clip arrays (`rebuild()`), or just updates parameters (`sync_params()`).
-  The audio callback reads that snapshot – no locks, no project access.
-* Offline export uses the same engine code with its own instances, in a worker thread.
-* **Tempo map** (`core/tempo.py`): beats ↔ seconds with exact maths for linear ramps; the engine converts
-  every beat position to an absolute sample position when it compiles the timeline.
-* **Plug-ins** are created and destroyed on the UI thread; `process()` runs on the audio thread.
-  The hosts talk to the C ABIs directly through `ctypes` (no compiled extension, no GPL wrapper):
-  CLAP (MIT) and VST 3 (MIT since VST SDK 3.8). Scanning runs `grooveborn --scan-plugin` in a child process.
+* **Document**: the project as plain dataclasses; every edit is one undo step with a change scope.
+* **Engine**: compiles the project into an immutable, sample-accurate snapshot; the audio callback reads only
+  that (no locks). Offline export runs the same code in a worker.
+* **Tempo map**: beats ↔ seconds with exact maths for tempo ramps.
+* **Plug-ins**: VST3 and CLAP hosts written with `ctypes` (no compiled extension); scanning runs in a child
+  process, so a crashing plug-in can't take the app down.
 
-## Publishing to the Microsoft Store
+## Builds and the Microsoft Store
 
-1. **Partner Center** → *Apps and games* → *New product* → *MSIX or PWA app* → reserve the name **Grooveborn**.
-2. Open *Product management → Product identity* and copy *Package/Identity/Name*,
-   *Package/Identity/Publisher* and *Package/Properties/PublisherDisplayName* into
-   `packaging/windows/store.env` (start from `store.env.example`).
-3. On Windows with the Windows SDK installed:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1 -Register  # local test install
-   powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1            # makes dist\Grooveborn-x.y.z.0-x64.msix
-   ```
-4. Create a submission: upload the `.msix` (the Store signs it), fill the listing
-   from `store/listing.md`, add the screenshots from `store/screenshots/`, and set the privacy
-   policy URL to a published copy of `store/PRIVACY.md` (for example via GitHub Pages).
-   The package declares the `runFullTrust` and `microphone` capabilities — explain them
-   in the submission notes ("desktop app; microphone is used only for recording").
-5. Bump `__version__` in `src/grooveborn/__init__.py` for every new submission.
-
-macOS (`Grooveborn.app`) and Linux builds use the same spec:
-`uv run pyinstaller packaging/grooveborn.spec --noconfirm`.
+* The Microsoft Store package is an MSIX built on Windows (Windows SDK) with
+  `powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1` (`-Register` installs it locally).
+* The Store identity comes from `packaging/windows/store.env` (git-ignored; template `store.env.example`).
+* Listing texts (en/ru/hy), screenshots and the privacy policy are in [store/](store/).
+* macOS (`Grooveborn.app`) and Linux use the same PyInstaller spec:
+  `uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean`.
 
 ## Roadmap
 
-* Plug-in delay compensation (PDC), sidechain inputs, multi-output instruments, plug-in presets browser
-* Warp markers inside a clip (the current warp follows one original tempo per clip), time-signature automation
-* MIDI CC, pitch bend and MPE, MIDI learn for knobs
-* Take lanes / comping, punch-in recording, count-in
-* Multi-channel audio interfaces
-* Store version: paid edition / in-app purchase (through the author's ԱՁ)
+The road to 1.0 is the task board in [TASKS.md](TASKS.md): Store release in three languages, count-in and
+punch-in recording, pitch bend / mod wheel / sustain / MIDI learn, plug-in delay compensation, hardening against
+hostile project files, and macOS/Linux downloads. Changes per version: [CHANGELOG.md](CHANGELOG.md).
+
+## Development
+
+* Rules for contributors and Claude Code: [CLAUDE.md](CLAUDE.md) (details in `.claude/rules/`).
+* Claude Code agents, skills and hooks live in `.claude/`; decisions are logged in [DECISIONS.md](DECISIONS.md).
+* Security reports: [SECURITY.md](SECURITY.md).
 
 ## Support
 

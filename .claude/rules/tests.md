@@ -1,0 +1,21 @@
+---
+paths:
+  - "tests/**"
+---
+
+# Tests (rule 4)
+
+- Run everything with `uv run pytest` (about 20 s). Must be green before every commit; the Stop hook
+  runs it when code changed.
+- Offline and deterministic: no network, no audio device, no real plug-ins (use `tests/mock_plugins.py`),
+  fixed random seeds.
+- UI tests run headless: `tests/test_ui.py` sets `QT_QPA_PLATFORM=offscreen` and its own `QSettings`
+  path, so the user's settings are never touched. On Windows and macOS it also points `QT_QPA_FONTDIR` at
+  the system fonts: without fonts, text widths (and every layout check) are wrong.
+- Engine tests render offline (`Engine(..., realtime=False)`) and check sample-accurate timing, loops,
+  mute/solo and that every effect stays finite.
+- Every bug fix gets a test that fails without the fix. Every new feature gets a test of its behaviour.
+- Old project files: when the format changes, add a fixture saved in the old format and test that it
+  still loads (rule 4).
+- Repo rules are tests too: `test_i18n.py` (three languages), `test_packaging.py` (versions),
+  `test_claude_md.py` (CLAUDE.md size and rules files), `test_claude_hooks.py` (the guard hook).

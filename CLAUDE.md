@@ -1,58 +1,174 @@
-# Grooveborn — rules for coding agents
+# CLAUDE.md: Grooveborn
 
-Grooveborn is a cross-platform DAW (digital audio workstation). Owner: Erik Cholakhyan.
-Read this file fully before changing anything.
+Instructions for Claude Code (and any contributor). This file loads into every session, so it holds only the owner's
+rules, the architecture and pointers (rule 17). `.claude/rules/*.md` hold the details and load with the files they list.
 
-## Non-negotiable stack
-- Python **3.15** (pinned 3.15.3 in `.python-version`), **PySide6** (`pyside6-essentials`), **uv** (Astral).
-- Use only uv commands: `uv sync`, `uv run …`, `uv add …`, `uv add --dev …`, `uv remove …`, `uv lock`.
-  Never use pip, poetry, conda or requirements.txt.
-- Runtime deps: numpy, scipy, sounddevice, soundfile. Ask before adding anything else and prefer
-  packages that ship wheels for Python 3.15 on Windows, macOS and Linux.
+## The project
 
-## Rule 1: speed
-The app must be optimised and feel instant.
-- Audio callback (`Engine.process`) must never do per-sample Python loops, file I/O, allocations of
-  large buffers, locks, or touch `Project` objects. Vectorise with numpy/scipy; read the compiled
-  `Snapshot` only. New DSP goes in `audio/` and must process whole blocks.
-- UI painting draws only what is visible (check `event.rect()`/viewport bounds); cache expensive
-  things (waveform peaks are precomputed in `SampleStore`).
-- Knob drags call `ctx.live_update("params")` (cheap `sync_params`), not a full rebuild.
-- Heavy optional modules use Python 3.15 `lazy import` and must also be listed in
-  `packaging/grooveborn.spec` `hiddenimports`.
-- Measure: `tests/test_engine.py` and the block-time numbers must not get worse.
-
-## Rule 2: three languages
-Every user-visible string goes through `tr("key")` and the key must exist in **en, ru and hy**
-in `src/grooveborn/i18n_strings.py` with the same `{placeholders}`. `tests/test_i18n.py` enforces it.
-Armenian uses Armenian punctuation (։ ․ ՝).
+**Grooveborn** is a fast, cross-platform digital audio workstation (DAW): step sequencer, synth/drums/sampler,
+audio + MIDI recording, mixer with effects, sends and automation, VST3/CLAP plug-ins, export.
+- **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) · numpy · scipy · sounddevice · soundfile · uv · pytest.
+- **Platforms:** Windows first (Microsoft Store, MSIX); macOS and Linux must keep working.
+- **Repo:** public, `cholakhyanerik/grooveborn`. Licence: all rights reserved, source published to read (`LICENSE`).
+- **Owner:** Erik Cholakhyan. **Status:** 0.x; the road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
-- `core/` is pure Python (no Qt, no audio). `Document` = project + snapshot undo + change scopes:
-  wrap every edit in `with doc.edit(label, *scopes):` or `doc.begin()` … `doc.commit(scope)`.
-  Scopes: `structure`, `content`, `params`, `transport`, `all`.
-- `audio/engine.py`: `rebuild()` (timeline/devices changed) and `sync_params()` (values changed)
-  prepare new objects in the UI thread and swap references; the callback reads them lock-free.
-- `ui/context.py` `Context` connects document → engine → views (signal `changed(scopes)`).
-- Device parameters are described once in `core/devices.py` (`ParamSpec`); UI knobs, automation and
-  the engine all use those ids. Adding an effect = spec in `devices.py` + class in `audio/effects.py`
-  (+ translations).
-- Timing: always convert beats ↔ samples/seconds through the tempo map (`Project.tempo_map()`,
-  `Snapshot.sample()/beat()`, `Engine.beat_to_sample()/sample_to_beat()`), never with a fixed `60/bpm`.
-  Audio clips: `AudioClip.warp` (`off`/`stretch`/`repitch`) decides how `Project.clip_end()` and
-  `Project.audio_seconds_between()` map beats to source seconds.
-- Plug-ins (`audio/plugins/`): instances are created/destroyed only on the UI thread (`Engine.rebuild`,
-  `OfflineRenderer` is built on the UI thread too); `process()` only on the audio/render thread.
-  Plug-in devices are `Device(kind="plugin")` with `data` (format, path, uid, name, role, state=base64,
-  pinfo=JSON parameter list) and `params` keyed by `str(param_id)`. Call `engine.collect_plugin_states()`
-  before saving or copying a project. Test hosts with the ctypes mocks in `tests/mock_plugins.py`.
-- Project files: `.grooveborn` = zip with `project.json` + `samples/`. Keep old files loadable
-  (bump `version` in `Project.to_dict()` and migrate in `from_dict`).
 
-## Workflow
-- Run `uv run pytest` before finishing any change; add tests for new behaviour.
-- UI tests run headless (`QT_QPA_PLATFORM=offscreen`).
-- Keep functions small and typed; no dead code; no `print` in app code.
-- The first store is the **Microsoft Store** (MSIX via `packaging/windows/build_msix.ps1`);
-  keep macOS/Linux working too. Do not add telemetry or network calls.
-- Bump `__version__` in `src/grooveborn/__init__.py` for each release.
+```
+src/grooveborn/
+  __init__.py   __version__, APP_NAME, REPO_URL; main() (also the `--scan-plugin` child mode)
+  app.py        QApplication bootstrap: settings, language, theme, error log, main window
+  core/         pure Python (no Qt, no audio): model (Project, Track, Clip, Device), document (snapshot undo +
+                change scopes), tempo (beats <-> seconds), timeline, devices (ParamSpec: every parameter),
+                project_io (.grooveborn zip), midifile, dawproject, presets
+  audio/        engine (real-time callback + offline render), instruments, effects, dsp, warp (stretch/repitch),
+                samples (SampleStore, waveform peaks), drumgen, midi_in, plugins/ (VST3 + CLAP hosts in ctypes, scanner)
+  ui/           main_window, arrangement, piano_roll, step_seq, mixer, devices, browser, dialogs, transport,
+                widgets, plugins_ui, context (Document -> Engine -> views), theme (design tokens + stylesheet)
+  i18n.py, i18n_strings.py   tr("key") and the hy / ru / en tables
+tests/          core, engine, plug-in mocks, headless UI, i18n, packaging, Claude tooling
+packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
+store/          Microsoft Store listing (en/ru/hy), privacy policy, screenshots
+.claude/        agents/, skills/, hooks/, rules/, settings.json        .github/  workflows/ci.yml, dependabot.yml
+TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md · THIRD_PARTY_NOTICES.md
+```
+
+- Every edit: `with doc.edit(label, *scopes):` → `Context.changed(scopes)` → `Engine.rebuild()` (structure/content)
+  or `Engine.sync_params()` (params) → views refresh. Scopes: `structure`, `content`, `params`, `transport`, `all`.
+- The engine compiles the project into an immutable `Snapshot` and swaps references; the audio callback reads
+  only that, lock-free. Offline export runs the same code on its own instances.
+- Beats ↔ samples only through the tempo map (`Project.tempo_map()`, `Snapshot.sample()/beat()`).
+- Device parameters are declared once in `core/devices.py`; knobs, automation and the engine share the ids.
+- Plug-ins: created/destroyed on the UI thread, `process()` on the audio/render thread; scanning in a child process.
+
+## Commands
+
+uv is mandatory: never pip, poetry, conda, `venv` or `requirements.txt` (the guard hook blocks them).
+
+```bash
+uv sync                                   # install exactly what uv.lock says
+uv run grooveborn                         # the app
+uv run pytest                             # all tests, offline, ~20 s (UI headless)
+uv add <pkg> · uv add --dev <pkg> · uv remove <pkg>       # never hand-edit dependency lists
+uv tree --outdated --depth 1 --all-groups · uv audit --preview-features audit-command
+uv version --bump patch|minor             # then the same __version__ in src/grooveborn/__init__.py
+uv run python .claude/skills/run-app/snap.py --out <dir>  # headless screenshots in hy/ru/en
+uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
+uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean                 # app folder / .app
+powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1         # Store MSIX (Windows SDK)
+```
+
+## The owner's rules (always follow)
+
+1. **Python version = system Python.** `.python-version` and `requires-python` follow the newest stable CPython
+   on the system; upgrade together with it (`update-deps`). The SessionStart hook reports a mismatch.
+   *Why:* one interpreter to maintain, and the project gets the newest language features and speed-ups.
+2. **Dependencies first.** At the start of work check all dependencies (the SessionStart hook does it, Dependabot
+   opens weekly PRs); update what is outdated and adapt the code (`update-deps`).
+   *Why:* small regular upgrades are cheap; late big ones break things and leave known holes open.
+3. **Optimised code always.** The audio callback never loops per sample, allocates, locks, does I/O or touches
+   `Project`; DSP is vectorised per block; painting draws only the visible rect; caches for expensive drawing;
+   knob drags use `ctx.live_update("params")`; heavy imports are `lazy import`. Measure before/after.
+   *Why:* a DAW that stutters or lags is unusable. Details: `audio.md`, `ui.md`; agent `perf-auditor`.
+4. **Never break what works.** Old `.grooveborn` files keep loading (bump `version` in `Project.to_dict()` and
+   migrate in `from_dict`); device/parameter ids, JSON keys, shortcuts and menus stay. Tests stay green (the
+   Stop hook runs them); every fix and feature gets a test. *Why:* users' projects and habits depend on it.
+5. **TASKS.md is the board.** Jira/Trello-style cards, as small as possible (`XS`/`S`). Every session: update
+   and improve the cards, delete finished ones, add new work. It must always be current.
+   *Why:* any session can pick up exactly where the last one stopped.
+6. **Bugs are fixed now.** A bug or defect found during a task is fixed in the same session, never filed as a
+   card. New features and improvements go to TASKS.md. *Why:* filed bugs pile up and ship to users.
+7. **After every task:** CHANGELOG entry, version bump, README update, and improve CLAUDE.md or the matching
+   `.claude/rules/` file. All in **English** (`finish-task`). *Why:* the docs stay as current as the code.
+8. **Commit and push after every task, without asking** (`finish-task`). Never force-push.
+   *Why:* finished work is never lost; force-pushing rewrites published history.
+9. **Security is a top priority.** *Why:* the repo is public and the app runs on users' PCs.
+   - Project, MIDI, DAWproject and audio files are untrusted input; plug-ins are native code the user chose:
+     validate, bound, never `eval`/`pickle`; the scanner stays in a child process (`core.md`, `audio.md`).
+   - The app makes no network calls and collects no data; `store/PRIVACY.md` must stay true.
+   - No secrets in the repo: `store.env`, signing keys (`.pfx`), tokens and `.env` are git-ignored, and the
+     guard hook scans every `git add`/`commit`/`push`.
+   - The owner's private details (business, tax and bank data, address, phone, email) never appear in the repo,
+     commits, issues or requests to external services. The guard reads them from
+     `~/.claude/private-patterns.txt` (outside the repo; never copy or print it).
+   - GitHub secret scanning, push protection, Dependabot alerts and private vulnerability reporting
+     (`SECURITY.md`) are on; `uv audit` runs at session start. Agent `security-auditor` reviews risky changes.
+10. **Clean up after the push:** temp files, caches, build output, scratch screenshots (`cleanup`).
+    *Why:* junk in the tree ends up in commits and packages.
+11. **Save GitHub Actions minutes.** CI runs only for code changes, cancels outdated runs, macOS only on PRs;
+    run the tests locally before every push and check the run once (`.claude/rules/ci.md`).
+    *Why:* the owner runs Actions in many repositories.
+12. **Autonomy.** Always rely on yourself. Don't ask anyone or wait for an answer. Don't hand tasks to the user
+    (don't ask them to do something by hand): do everything that needs doing yourself. If something is unclear,
+    choose the most reasonable option, note it and why in [DECISIONS.md](DECISIONS.md), and carry on.
+    *Why:* the owner wants work to move without them.
+13. **Use the project's subagents, skills and hooks** (tables below). Subagents run on the session's model and
+    effort: `model: inherit` and no `effort` field; keep it so for new agents (a hook and a test check it).
+    *Why:* they carry the project's checklists; a fixed model would silently differ from the session.
+14. **Three languages by default: Armenian (hy), Russian (ru), English (en)** for everything the user sees:
+    every string through `tr("key")` with the key in all three (`tests/test_i18n.py`), and the Store listing.
+    *Why:* the users are Armenian- and Russian-speaking, and English opens the app to everyone else. `i18n.md`.
+15. **Follow the project's design** (`ui/theme.py` tokens, existing widgets) and improve the UI/UX where possible;
+    check visible changes in all three languages (`run-app`). Larger UX ideas become `ux` cards.
+    *Why:* one consistent, professional look. Details: `ui.md`.
+16. **Web means Cloudflare.** Grooveborn has no web part yet. Anything web (website, privacy-policy page,
+    downloads, update feed) is hosted on Cloudflare (Workers with static assets, R2, DNS, Registrar for domains),
+    lives in `web/` and gets a `.claude/rules/web.md`. The app itself still makes no network calls.
+    *Why:* one provider for hosting, data and domains.
+17. **CLAUDE.md stays short:** about 200 lines, 400 at most.
+    *Why:* it loads into every session in full; a long file eats context and its rules are followed worse.
+    - Here: only these rules with the same numbers (what and why), the architecture and pointers.
+    - Details (features, pitfalls of platforms and libraries, rules for one folder) go to `.claude/rules/*.md`
+      with `paths:` in the frontmatter. `paths:` is required: a rules file without it loads in every session.
+    - No `@` imports: an imported file loads at startup and saves nothing.
+    - History ("since version X, task N") goes to CHANGELOG and git.
+    - A new feature or pitfall goes into the matching rules file, not here.
+    - `tests/test_claude_md.py` and the PostToolUse hook fail when CLAUDE.md is longer than 400 lines.
+    - README is short lists too, without long paragraphs.
+18. **The Microsoft Store account exists.** The owner already publishes apps through Partner Center: never plan an
+    account registration. Grooveborn reaches Store users as MSIX submissions with a higher version each time
+    (`store-release`, `packaging.md`). *Why:* the Store is the main channel to users.
+
+## How a task runs
+
+1. `start-task`: handle `ACTION` lines from the session report, pick the top ready card (or a given `GB-id`),
+   split it if bigger than `S`, move it to In Progress, check the tests are green, plan.
+2. Implement, following the matching `.claude/rules/` files. `test-engineer` for tests, `translator` for text,
+   `add-device` for effects/instruments, `run-app` to look at the UI, `perf-auditor` for hot paths.
+3. `finish-task`: verify → `code-reviewer` (+ `security-auditor` / `perf-auditor` when relevant) → TASKS.md →
+   version → CHANGELOG → README → CLAUDE.md / rules → DECISIONS.md → commit → push → CI → `cleanup` → report.
+
+## Where the details are
+
+| Rules file (`.claude/rules/`) | Loads with | What is in it |
+|---|---|---|
+| `audio.md` | `audio/**`, engine and plug-in tests | real-time rules, rebuild vs sync, timing, devices, plug-in threading and security |
+| `core.md` | `core/**`, `test_core.py` | document scopes, tempo map, project file format and migration, untrusted input |
+| `ui.md` | `ui/**`, `app.py`, `test_ui.py` | painting speed, data flow, design tokens, UX principles |
+| `i18n.md` | `i18n*.py`, `ui/**`, `test_i18n.py`, `store/listing.md` | `tr()`, key prefixes, Armenian/Russian style |
+| `packaging.md` | `packaging/**`, `store/**`, `pyproject.toml`, `uv.lock`, `.python-version`, `__init__.py` | version, uv, lazy imports, builds, MSIX, the Store |
+| `python.md` | `**/*.py`, `pyproject.toml` | Python 3.15 style, dependencies, error handling, lint |
+| `tests.md` | `tests/**` | offline tests, headless UI, mocks, what every change needs |
+| `ci.md` | `.github/**` | what CI runs, the Actions budget, workflow security |
+| `docs.md` | README, CHANGELOG, TASKS, DECISIONS, SECURITY, notices | formats of the project documents |
+| `claude-tooling.md` | `.claude/**`, `CLAUDE.md`, hook tests | hooks, agents, skills, rules-file format |
+
+## Claude Code tooling in `.claude/`
+
+| Kind | Name | Use |
+|---|---|---|
+| agent | `code-reviewer` | read-only review of pending changes before a commit |
+| agent | `security-auditor` | read-only audit: untrusted files, ctypes plug-ins, subprocess, deps, CI, secrets |
+| agent | `perf-auditor` | real-time and painting speed, before/after block-time numbers |
+| agent | `translator` | hy/ru/en strings and the Store listing |
+| agent | `test-engineer` | tests (core, engine, mocks, headless UI) and running the suite |
+| skill | `start-task` / `finish-task` | the task workflow above |
+| skill | `update-deps` | rules 1–2: Python version, packages, uv, uv_build, action pins |
+| skill | `add-device` | recipe for a new effect, instrument or parameter |
+| skill | `run-app` | launch the app for the user, or headless screenshots in three languages |
+| skill | `store-release` | MSIX build, package test and submission texts |
+| skill | `cleanup` | rule 10 |
+| hook | `session_start.py` | SessionStart: Python, deps, audit, uv, CLAUDE.md size, unshipped work, CI, next cards |
+| hook | `guard.py` | PreToolUse: non-uv tooling, force pushes and lost-work git commands, dangerous deletes, secrets and private details in what gets committed or pushed |
+| hook | `post_edit_check.py` | PostToolUse: Python syntax, i18n test, CLAUDE.md size, rules `paths:`, agents' model/effort, JSON |
+| hook | `stop_check.py` | Stop: tests when code changed (once per tree state); reminds to ship unshipped work |

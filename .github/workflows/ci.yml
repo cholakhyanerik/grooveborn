@@ -1,19 +1,53 @@
+# Tests for code pushes to main and pull requests. Kept cheap on purpose: CLAUDE.md rule 11, .claude/rules/ci.md.
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+    paths: &code-paths
+      - "src/**"
+      - "tests/**"
+      - ".claude/hooks/**" # tests/test_claude_hooks.py
+      - ".claude/rules/**" # tests/test_claude_md.py
+      - ".claude/agents/**" # tests/test_claude_md.py
+      - "CLAUDE.md" # tests/test_claude_md.py
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - "packaging/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths: *code-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Windows is the Store platform. macOS (10x minutes in private repos) runs on PRs and manual runs only.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: a cold `uv sync` takes seconds, and saving the cache costs more than it saves.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libportaudio2 libegl1 libxkbcommon0 libgl1
-      - run: uv sync
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2 libegl1 libxkbcommon0 libgl1
+      - run: uv sync --locked
       - run: uv run pytest

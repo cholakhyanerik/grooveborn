@@ -1,0 +1,40 @@
+---
+paths:
+  - ".github/**"
+---
+
+# GitHub Actions and Dependabot (rules 9, 11)
+
+## What runs
+- `.github/workflows/ci.yml`: `uv sync --locked` + `uv run pytest`.
+  - Push to `main`: Ubuntu + Windows. Pull requests and manual runs: + macOS.
+  - Only when code-relevant paths change (`src`, `tests`, `.claude/hooks`, `.claude/rules`,
+    `.claude/agents`, `CLAUDE.md`, `pyproject.toml`, `uv.lock`, `.python-version`, `packaging`,
+    workflows). Docs-only commits and tags run nothing.
+- `.github/dependabot.yml`: weekly; GitHub Actions in one grouped PR; uv minor+patch in one grouped
+  PR, each major in its own PR. Their PRs run CI on all three OSes before merge.
+- After a push, check the run once: `gh run list --limit 1`, then `gh run watch <id> --exit-status`.
+
+## Budget (rule 11: the owner runs Actions in many repositories)
+- This repo is public, so standard GitHub-hosted runners don't use the account's free minutes. Keep
+  it lean anyway, so the same workflow stays cheap if copied to a private repo:
+  - narrow `paths`, `concurrency` with `cancel-in-progress`, `timeout-minutes`, `fail-fast: true`;
+  - macOS (10× minutes in private repos) only on PRs and manual runs;
+  - no uv cache (a cold `uv sync` is a few seconds; saving the cache costs more);
+  - no cron jobs, no artifacts unless a release needs them.
+- Run `uv run pytest` locally before pushing; never push just to see whether CI passes.
+
+## Security
+- `permissions: contents: read` at the top of every workflow; grant more per job only when needed.
+- Third-party actions are pinned to a full commit SHA with a `# vX.Y.Z` comment; Dependabot bumps both.
+  Look up a SHA with `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`.
+- `actions/checkout` with `persist-credentials: false`.
+- Never use `pull_request_target` or `workflow_run` with code from a PR; never echo secrets.
+- Repo settings (on): secret scanning + push protection, Dependabot alerts and security updates,
+  private vulnerability reporting (`SECURITY.md`).
+
+## Pitfalls
+- `astral-sh/setup-uv` no longer publishes moving major tags (`v10`): always pin an exact release.
+- Linux runners need `libportaudio2 libegl1 libxkbcommon0 libgl1` for sounddevice and headless Qt.
+- Docs-only commits don't run CI, so renaming a file a rules glob names (README, CHANGELOG,
+  `store/listing.md`) is caught only locally: the Stop hook runs the tests on every rename or delete.

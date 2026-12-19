@@ -1,0 +1,180 @@
+# TASKS
+
+The task board for **Grooveborn**, kept like a Jira/Trello board. It is updated in every session
+([CLAUDE.md](CLAUDE.md) rule 5): a finished card is deleted (its history goes to [CHANGELOG.md](CHANGELOG.md)),
+new work is added as small cards, and the order of **To Do** is the priority order.
+
+**Card format:** `### GB-<id> · <title>`, then `type · priority · size · epic · depends on`, one line of why,
+and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `security` `perf`.
+Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
+cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
+
+**Next free id:** GB-27
+
+## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
+
+Definition of done:
+- published on the **Microsoft Store** with the listing, screenshots and a privacy-policy page in
+  **Armenian, Russian and English**;
+- the recording workflow is complete: **count-in** and **punch-in/out**;
+- MIDI controllers work: **pitch bend, mod wheel, sustain, MIDI learn**;
+- plug-ins are time-aligned (**delay compensation**);
+- a hostile project file can't crash the app or fill the disk;
+- speed is **measured** in the tests; lint is clean and enforced; CI is green;
+- macOS and Linux builds can be downloaded from GitHub Releases.
+
+Epics: `STORE` · `WEB` · `SEC` · `PERF` · `QUALITY` · `REC` · `MIDI` · `MIX` · `UX` · `XPLAT`
+
+---
+
+## In Progress
+
+_Nothing in progress._
+
+---
+
+## To Do
+
+### GB-1 · Store: Grooveborn's product identity in `store.env`
+`chore` · `P1` · `XS` · STORE · depends on: —
+`build_msix.ps1` needs the package identity; without it no Store package can be built.
+- [ ] Partner Center (the owner's signed-in browser) → Grooveborn → Product identity; reserve the name
+      "Grooveborn" first if the product doesn't exist yet
+- [ ] `packaging/windows/store.env` filled from `store.env.example` (git-ignored, never committed)
+- [ ] `build_msix.ps1` writes `dist/Grooveborn-<version>.0-x64.msix`
+
+### GB-2 · Store: test the MSIX on a clean install
+`test` · `P1` · `S` · STORE · depends on: GB-1
+The packaged app runs from a read-only install folder with its own app-data: paths must hold up.
+- [ ] `build_msix.ps1 -Register`; start from the Start menu; the demo plays; record 5 s; export WAV; save,
+      close and reopen the project; scan plug-ins
+- [ ] no errors in `errors.log`; anything broken is fixed; the test package is removed afterwards
+
+### GB-3 · Privacy-policy page on Cloudflare in hy/ru/en
+`feature` · `P1` · `S` · WEB · depends on: —
+The Store needs a public privacy-policy URL; web means Cloudflare (rule 16).
+- [ ] `web/` with static pages from `store/PRIVACY.md` in en, ru and hy (Workers static assets,
+      `wrangler.json`, Wrangler pinned)
+- [ ] deployed (workers.dev or the owner's domain); the URL in `store/listing.md` and README
+- [ ] `.claude/rules/web.md` with `paths:` and a row in CLAUDE.md
+
+### GB-4 · Store: submit Grooveborn
+`chore` · `P1` · `S` · STORE · depends on: GB-2, GB-3, GB-5
+- [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, screenshots, privacy URL, capability notes
+- [ ] submitted; the version and date recorded in the CHANGELOG
+
+### GB-5 · Store screenshots in Armenian and Russian
+`ux` · `P1` · `XS` · STORE · depends on: —
+`store/screenshots/` has English pictures only; each listing should show its own language.
+- [ ] `run-app` `snap.py` (real fonts) for arrangement, step sequencer, mixer, devices in hy and ru
+- [ ] files in `store/screenshots/hy/` and `ru/`, referenced in `store/listing.md`
+
+### GB-6 · Hostile projects: limit what loading may extract
+`security` · `P1` · `S` · SEC · depends on: —
+A crafted `.grooveborn` zip (zip bomb) could fill the disk while loading (`core.md`).
+- [ ] `load_project` checks each member's size, the total and the compression ratio before extracting
+- [ ] a clear, translated error (hy/ru/en); tests with crafted archives
+
+### GB-7 · Hostile projects: validate `project.json`
+`security` · `P2` · `S` · SEC · depends on: GB-6
+- [ ] wrong types or values → a translated "not a valid Grooveborn project" message, never a traceback
+- [ ] fuzz-style tests: missing keys, wrong types, huge numbers, unknown device kinds
+
+### GB-8 · Engine block-time benchmark in the tests
+`perf` · `P1` · `S` · PERF · depends on: —
+Rule 3 says block time must not get worse, but nothing measures it yet.
+- [ ] a test renders the demo offline for N blocks and checks the mean block time against a generous share
+      of the block budget (stable on CI); prints mean and worst
+- [ ] `audio.md` and `perf-auditor` point to it
+
+### GB-9 · Count-in before recording
+`feature` · `P1` · `S` · REC · depends on: —
+- [ ] a transport setting: off / 1 bar / 2 bars of metronome before recording starts at the play position
+- [ ] saved in settings; strings in hy/ru/en; an engine test that the take starts on the right sample
+
+### GB-10 · Punch-in/out: record only inside the loop region
+`feature` · `P1` · `S` · REC · depends on: GB-9
+- [ ] a punch toggle; audio and MIDI are kept only between loop start and end; playback continues outside
+- [ ] strings in hy/ru/en; tests for audio and MIDI takes
+
+### GB-11 · MIDI input: pitch bend for the built-in synth and sampler
+`feature` · `P1` · `S` · MIDI · depends on: —
+- [ ] `midi_in` passes pitch-bend messages; the synth and sampler bend by ±2 semitones (a device parameter)
+- [ ] engine test with a synthetic bend
+
+### GB-12 · MIDI input: mod wheel (CC1) and sustain (CC64)
+`feature` · `P1` · `S` · MIDI · depends on: GB-11
+- [ ] sustain holds notes until released; the mod wheel drives vibrato depth on the synth
+- [ ] engine tests
+
+### GB-13 · MIDI learn for knobs
+`feature` · `P1` · `S` · MIDI · depends on: GB-12
+- [ ] right-click a knob → MIDI learn → the next CC moves it; mappings saved in the project (format migration)
+- [ ] "Forget MIDI mapping"; strings in hy/ru/en; tests
+
+### GB-14 · Plug-in delay compensation: read latency
+`feature` · `P1` · `S` · MIX · depends on: —
+- [ ] VST3 and CLAP hosts report each instance's latency (samples), updated when the plug-in changes it
+- [ ] tests with the ctypes mocks
+
+### GB-15 · Plug-in delay compensation: align tracks
+`feature` · `P1` · `S` · MIX · depends on: GB-14
+- [ ] the engine delays shorter chains so every track reaches the master aligned; sends too
+- [ ] block-time impact measured (GB-8); engine test with a mock latency
+
+### GB-16 · Adopt ruff: safe automatic fixes
+`chore` · `P2` · `S` · QUALITY · depends on: —
+ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
+- [ ] `uv add --dev ruff`; `uv run ruff check --fix` (safe fixes only); review the diff; tests green
+
+### GB-17 · Adopt ruff: the remaining findings by hand
+`chore` · `P2` · `S` · QUALITY · depends on: GB-16
+- [ ] every blind `except Exception` narrowed or justified (it must tell the user or log, `python.md`)
+- [ ] unused unpacked variables and redundant casts removed; `uv run ruff check` is clean
+
+### GB-18 · Enforce ruff in CI and the post-edit hook
+`ci` · `P2` · `XS` · QUALITY · depends on: GB-17
+- [ ] `uv run ruff check` in CI (Linux only); `post_edit_check.py` runs ruff on edited files; `python.md`
+
+### GB-19 · Accessible names for icon-only buttons
+`ux` · `P2` · `S` · UX · depends on: —
+- [ ] transport, tool and mixer buttons get `setAccessibleName(tr(...))` and tooltips in hy/ru/en
+- [ ] a UI test that no visible button is left without a name
+
+### GB-20 · HiDPI check of custom painting
+`ux` · `P2` · `XS` · UX · depends on: —
+- [ ] at 150 % and 200 % scaling, cached pixmaps (waveforms, knobs) use `devicePixelRatio` and look sharp
+- [ ] fixed where blurry; screenshots checked with `run-app`
+
+### GB-21 · macOS and Linux builds on GitHub Releases
+`ci` · `P2` · `S` · XPLAT · depends on: —
+- [ ] a workflow on `release: published` (and manual) builds the PyInstaller app for macOS (zip of `.app`) and
+      Linux (tar.gz) and attaches them; nothing on ordinary pushes (rule 11)
+- [ ] README download section
+
+### GB-22 · GitHub Actions: allow only pinned actions
+`security` · `P3` · `XS` · SEC · depends on: —
+- [ ] repo setting: allow only the actions the workflows use (by SHA) and GitHub's own; checked against
+      Dependabot's runs; `ci.md` updated
+
+### GB-23 · Store: automated submission from a release
+`ci` · `P3` · `S` · STORE · depends on: GB-4
+Removes the manual Partner Center step of `store-release`.
+- [ ] Microsoft Store submission API or `msstore` CLI (pinned) in a release-only job with an environment
+      secret (or OIDC); "What's new" from the CHANGELOG
+
+---
+
+## Backlog (after 1.0; split into cards before work)
+
+### GB-24 · Sidechain inputs for the compressor and plug-ins
+`feature` · `P3` · MIX
+
+### GB-25 · Warp markers inside an audio clip
+`feature` · `P3` · REC
+
+### GB-26 · Take lanes and comping
+`feature` · `P3` · REC
+
+Other ideas, not yet cards: multi-output instruments · plug-in preset browser · time-signature automation ·
+MPE · multi-channel audio interfaces · a paid edition or Store add-on.

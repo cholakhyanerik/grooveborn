@@ -1,10 +1,10 @@
 """Grooveborn — a fast, cross-platform music production studio (DAW)."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 APP_NAME = "Grooveborn"
 ORG_NAME = "Grooveborn"
 SPONSORS_URL = "https://github.com/sponsors/cholakhyanerik"
-REPO_URL = "https://github.com/grooveborn/grooveborn"
+REPO_URL = "https://github.com/cholakhyanerik/grooveborn"
 PROJECT_EXT = ".grooveborn"
 
 

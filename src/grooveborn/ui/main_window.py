@@ -105,7 +105,7 @@ class MainWindow(QMainWindow):
         self.browser_dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable |
                                       QDockWidget.DockWidgetFeature.DockWidgetMovable)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.browser_dock)
-        self.resizeDocks([self.browser_dock], [250], Qt.Orientation.Horizontal)
+        self.resizeDocks([self.browser_dock], [max(250, self.browser.preferred_width())], Qt.Orientation.Horizontal)
 
         self._make_menus()
         self.status_msg = QLabel()

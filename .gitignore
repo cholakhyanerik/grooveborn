@@ -6,5 +6,21 @@ dist/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
-packaging/windows/store.env
+.coverage
+htmlcov/
 *.msix
+*.tmp
+*.log
+
+# secrets: Store identity, signing keys, credentials (CLAUDE.md rule 9; the guard hook also blocks them)
+packaging/windows/store.env
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+credentials*.json
+
+# personal Claude Code settings
+.claude/settings.local.json

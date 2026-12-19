@@ -1,8 +1,15 @@
 import os
+import sys
+from pathlib import Path
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Windows and macOS: the offscreen platform finds no fonts by itself, and text sizes (layouts) would be wrong.
+# Linux uses fontconfig and needs nothing.
+_FONT_DIRS = {"win32": Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts", "darwin": Path("/System/Library/Fonts")}
+if sys.platform in _FONT_DIRS and _FONT_DIRS[sys.platform].is_dir():
+    os.environ.setdefault("QT_QPA_FONTDIR", str(_FONT_DIRS[sys.platform]))
 pytest.importorskip("PySide6.QtWidgets")
 
 
@@ -232,3 +239,34 @@ def test_tempo_lane_warp_and_plugin_ui(window, tmp_path):
         sys.excepthook = old
     assert not errors, errors
     assert HEADER_W > 0
+
+
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_browser_tabs_fit_in_every_language(window, lang):
+    from grooveborn import i18n
+    from grooveborn.ui.browser import Browser
+
+    w, app = window
+    i18n.set_language(lang)
+    try:
+        browser = Browser(w.ctx)
+        browser.resize(max(250, browser.preferred_width()), 400)
+        browser.show()
+        app.processEvents()
+        bar = browser.tabs.tabBar()
+        for i in range(bar.count()):
+            assert bar.tabRect(i).right() < bar.width(), (lang, bar.tabText(i))
+            assert bar.tabRect(i).width() >= bar.tabSizeHint(i).width(), (lang, bar.tabText(i))
+        browser.close()
+    finally:
+        i18n.set_language("en")
+
+
+def test_browser_tabs_fit_in_the_main_window(window):
+    w, app = window
+    w.resize(1366, 768)  # a common laptop screen
+    app.processEvents()
+    bar = w.browser.tabs.tabBar()
+    for i in range(bar.count()):
+        assert bar.tabRect(i).width() >= bar.tabSizeHint(i).width(), bar.tabText(i)
+    assert bar.tabRect(bar.count() - 1).right() < bar.width()

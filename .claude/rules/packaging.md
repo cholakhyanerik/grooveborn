@@ -1,0 +1,52 @@
+---
+paths:
+  - "packaging/**"
+  - "store/**"
+  - "pyproject.toml"
+  - "uv.lock"
+  - ".python-version"
+  - "src/grooveborn/__init__.py"
+---
+
+# Versions, builds and the Microsoft Store (rules 1, 2, 7, 18)
+
+## Version
+- One version in two places: `pyproject.toml` (`uv version --bump patch|minor`) and `__version__` in
+  `src/grooveborn/__init__.py`; `tests/test_packaging.py` checks they match.
+- Semantic versioning, 0.x until 1.0. The MSIX version is `<version>.0` (the Store needs four parts,
+  the last one 0); `build_msix.ps1` derives it.
+- Every Store submission needs a higher version than the last one published.
+
+## Python and uv
+- `.python-version` = the newest stable CPython on the system (rule 1); `requires-python` is
+  `>=X.Y,<X.Y+1`. `tests/test_packaging.py` checks they agree.
+- `[build-system]` requires `uv_build>=<floor>,<next minor>` and must allow the installed uv.
+- uv on this machine is installed with pip in the system Python, so `uv self update` doesn't work:
+  update it with `py -m pip install --upgrade uv` (the only pip command the guard allows).
+
+## Lazy imports
+- Heavy optional modules use Python 3.15 `lazy import` (or a function-level import) for a fast start.
+  Every such module must also be in `packaging/grooveborn.spec` `hiddenimports`.
+
+## Builds
+- PyInstaller one-folder build, no UPX (fast start; Qt stays as separate LGPL DLLs):
+  `uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean`. The same spec makes the macOS
+  `.app` and the Linux folder.
+- MSIX (Windows, needs the Windows SDK):
+  `powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1` → `dist\Grooveborn-<v>.0-x64.msix`;
+  `-Register` installs it locally for a test.
+- The package identity comes from `packaging/windows/store.env` (git-ignored; copy
+  `store.env.example`, values from Partner Center → Product identity). Never commit it.
+- Capabilities: `runFullTrust` (desktop app) and `microphone` (recording only). Explain both in the
+  submission notes.
+
+## Microsoft Store (rule 18)
+- The owner already has a Partner Center developer account that publishes apps: never plan an account
+  registration. The Store signs the uploaded MSIX; no code-signing certificate in the repo.
+- Listing texts: `store/listing.md` (en-us, ru-ru, hy-am); screenshots: `store/screenshots/`;
+  privacy policy: `store/PRIVACY.md` (must stay true: no data collection, no network).
+- "What's new" for a submission comes from the CHANGELOG entry, in all three languages.
+- The release procedure is the `store-release` skill.
+
+## Third-party notices
+- A new dependency or bundled file needs its licence in `THIRD_PARTY_NOTICES.md`.
