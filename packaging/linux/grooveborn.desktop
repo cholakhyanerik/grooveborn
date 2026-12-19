@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Grooveborn
+GenericName=Music Studio
+Comment=Fast, cross-platform music studio
+Exec=grooveborn %f
+Icon=grooveborn
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Sequencer;
+MimeType=application/x-grooveborn-project;
+Keywords=daw;music;synth;drums;sequencer;

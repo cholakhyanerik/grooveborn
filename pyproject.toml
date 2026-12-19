@@ -1,0 +1,52 @@
+[project]
+name = "grooveborn"
+version = "0.1.0"
+description = "Grooveborn — a fast, cross-platform music production studio (DAW)"
+readme = "README.md"
+authors = [{ name = "Erik Cholakhyan" }]
+license = { file = "LICENSE" }
+requires-python = ">=3.15,<3.16"
+keywords = ["daw", "music", "audio", "synthesizer", "sequencer", "pyside6"]
+classifiers = [
+    "Programming Language :: Python :: 3.15",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Multimedia :: Sound/Audio :: Editors",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+]
+dependencies = [
+    "numpy>=2.5",
+    "pyside6-essentials>=6.12.1",
+    "scipy>=1.18",
+    "sounddevice>=0.5.6",
+    "soundfile>=0.14",
+]
+
+[project.optional-dependencies]
+# MIDI keyboards on macOS/Linux (Windows uses the built-in WinMM backend).
+midi = ["python-rtmidi>=1.5; sys_platform != 'win32'"]
+
+[project.scripts]
+grooveborn = "grooveborn:main"
+
+[project.gui-scripts]
+grooveborn-gui = "grooveborn:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.22.3",
+    "pytest>=9.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py315"

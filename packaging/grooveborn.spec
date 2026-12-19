@@ -1,0 +1,62 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller spec — one-folder build (fast start, LGPL-friendly: Qt stays as separate DLLs).
+#   uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean
+import sys
+from pathlib import Path
+
+ROOT = Path(SPECPATH).parent  # noqa: F821 (SPECPATH is provided by PyInstaller)
+sys.path.insert(0, str(ROOT / "src"))
+from grooveborn import __version__  # noqa: E402
+from PyInstaller.utils.hooks import collect_data_files  # noqa: E402
+
+# PortAudio (incl. the ASIO-enabled DLL on Windows) and libsndfile ship inside these packages
+extra_datas = []
+for pkg in ("_sounddevice_data", "_soundfile_data"):
+    try:
+        extra_datas += collect_data_files(pkg, include_py_files=False)
+    except Exception:  # not present on this platform (e.g. Linux uses the system PortAudio)
+        pass
+
+a = Analysis(  # noqa: F821
+    [str(ROOT / "packaging" / "launch.py")],
+    pathex=[str(ROOT / "src")],
+    datas=extra_datas,
+    hiddenimports=[
+        # imported with Python 3.15 `lazy import` or inside functions; listed so the analyser never misses them
+        "sounddevice", "_sounddevice_data", "soundfile", "_soundfile_data", "scipy.signal",
+        "grooveborn.audio.plugins.clap", "grooveborn.audio.plugins.vst3", "grooveborn.audio.plugins.scan",
+    ],
+    excludes=["tkinter", "matplotlib", "IPython", "pytest", "PySide6.QtQml", "PySide6.QtQuick",
+              "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore"],
+    noarchive=False,
+    optimize=1,
+)
+pyz = PYZ(a.pure)  # noqa: F821
+
+icon = ROOT / "packaging" / "windows" / "grooveborn.ico"
+exe = EXE(  # noqa: F821
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="Grooveborn",
+    console=False,
+    icon=str(icon if sys.platform == "win32" else ROOT / "packaging" / "icon.png"),
+    upx=False,
+)
+coll = COLLECT(exe, a.binaries, a.datas, name="Grooveborn", upx=False)  # noqa: F821
+
+if sys.platform == "darwin":
+    app = BUNDLE(  # noqa: F821
+        coll,
+        name="Grooveborn.app",
+        icon=str(ROOT / "packaging" / "icon.png"),
+        bundle_identifier="app.grooveborn.Grooveborn",
+        version=__version__,
+        info_plist={
+            "NSMicrophoneUsageDescription": "Grooveborn records audio from your microphone or audio interface.",
+            "NSHighResolutionCapable": True,
+            "CFBundleDocumentTypes": [{"CFBundleTypeName": "Grooveborn Project", "CFBundleTypeExtensions": ["grooveborn"],
+                                       "CFBundleTypeRole": "Editor"}],
+        },
+    )

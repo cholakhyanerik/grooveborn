@@ -1,0 +1,243 @@
+"""Glue between plug-in instances and the engine.
+
+``PluginInstrument`` and ``PluginEffect`` look like the built-in Instrument and
+Effect classes to the engine: same method names, called from the same threads.
+Parameter ids are kept as strings in the project (``str(param_id)``); VST3 values
+are normalised 0..1, CLAP values are plain values.
+"""
+
+import base64
+import json
+from collections import deque
+from itertools import count
+
+import numpy as np
+
+from grooveborn.audio.instruments import ALL_OFF, KILL, NOTE_OFF, NOTE_ON
+from grooveborn.audio.plugins.base import PluginError, PluginInfo, PluginInstance, Transport
+from grooveborn.core.devices import PLUGIN, PLUGIN_TEXT
+from grooveborn.core.model import Device
+
+MAX_LISTED_PARAMS = 256
+SILENT_BLOCKS = 400  # stop calling an idle instrument after ~4 s of silence (at 512-frame blocks)
+
+
+def load_plugin(info: PluginInfo, sr: float, max_block: int, offline: bool = False) -> PluginInstance:
+    if info.format == "clap":
+        from grooveborn.audio.plugins.clap import ClapInstance
+
+        return ClapInstance(info, sr, max_block)
+    if info.format == "vst3":
+        from grooveborn.audio.plugins.vst3 import Vst3Instance
+
+        return Vst3Instance(info, sr, max_block, offline)
+    raise PluginError(f"Unknown plug-in format: {info.format}")
+
+
+def device_info(d: Device) -> PluginInfo:
+    g = d.data.get
+    return PluginInfo(g("format", ""), g("path", ""), g("uid", ""), g("name", "?"), g("vendor", ""),
+                      g("role", "effect") == "instrument", g("version", ""))
+
+
+def plugin_device(info: PluginInfo, role: str | None = None) -> Device:
+    from grooveborn.core.model import new_id
+
+    role = role or ("instrument" if info.instrument else "effect")
+    return Device(new_id(), PLUGIN, {}, {"format": info.format, "path": info.path, "uid": info.uid,
+                                         "name": info.name, "vendor": info.vendor, "version": info.version,
+                                         "role": role})
+
+
+class PluginDevice:
+    kind = PLUGIN
+
+    def __init__(self, sr: int, device: Device, tbox: Transport, max_block: int, offline: bool,
+                 saved_state: bytes | None) -> None:
+        self.sr = sr
+        self.device_id = device.id
+        self.tbox = tbox
+        self.error = ""
+        self.inst: PluginInstance | None = None
+        self.values: dict[str, float] = {}
+        self.pending: deque = deque()  # (param id, value) to send with the next block
+        self.mirror: dict[int, float] = {}  # host-side automation to show in the plug-in GUI
+        self.max_block = max_block
+        self.silent = 0
+        try:
+            self.inst = load_plugin(device_info(device), sr, max_block, offline)
+        except Exception as exc:  # missing file, wrong architecture, plug-in refused to load…
+            self.error = str(exc) or type(exc).__name__
+            return
+        state = saved_state
+        if state is None and device.data.get("state"):
+            try:
+                state = base64.b64decode(device.data["state"])
+            except ValueError:
+                state = None
+        if state:
+            try:
+                self.inst.set_state(state)
+            except Exception as exc:
+                self.error = f"state: {exc}"
+        self._publish(device)
+
+    def _publish(self, device: Device) -> None:
+        """Store parameter info in the device (for UI and automation) and read current values."""
+        inst = self.inst
+        params = [p for p in inst.params() if not p.hidden][:MAX_LISTED_PARAMS]
+        pinfo = [[p.id, p.name, p.lo, p.hi, p.default, p.steps, int(p.automatable)] for p in params]
+        raw = json.dumps(pinfo, ensure_ascii=False, separators=(",", ":"))
+        if device.data.get("pinfo") != raw:
+            device.data["pinfo"] = raw
+        device.data["fmt"] = inst.info.format
+        for p in params:
+            v = float(inst.get_param(p.id))
+            self.values[str(p.id)] = v
+            device.params[str(p.id)] = v
+        PLUGIN_TEXT[device.id] = lambda pid, v, i=inst: i.param_text(int(pid), v)
+
+    # ---- UI thread -----------------------------------------------------------------------------
+    def update(self, device: Device, samples=None) -> None:
+        self.set_params(device.params)
+
+    def set_params(self, params: dict[str, float]) -> None:
+        for k, v in params.items():
+            if self.values.get(k) != v:
+                self.values[k] = v
+                try:
+                    pid = int(k)
+                except ValueError:
+                    continue
+                self.pending.append((pid, float(v)))
+                if self.inst is not None:
+                    self.inst.set_param_ui(pid, float(v))
+
+    def set_tempo(self, bpm: float) -> None:
+        pass
+
+    def state(self) -> bytes | None:
+        if self.inst is None:
+            return None
+        try:
+            return self.inst.get_state()
+        except Exception:
+            return None
+
+    def idle(self) -> list[tuple[str, float]]:
+        """Main-thread housekeeping. Returns parameter changes made in the plug-in GUI."""
+        inst = self.inst
+        if inst is None:
+            return []
+        inst.idle()
+        out = []
+        while inst.out_params:
+            pid, v = inst.out_params.popleft()
+            self.values[str(pid)] = v
+            out.append((str(pid), v))
+        if self.mirror:
+            m, self.mirror = self.mirror, {}
+            for pid, v in m.items():
+                inst.set_param_ui(pid, v)
+        return out
+
+    def destroy(self) -> None:
+        if self.inst is not None:
+            self.inst.destroy()
+            self.inst = None
+        PLUGIN_TEXT.pop(self.device_id, None)
+
+    # ---- audio thread ---------------------------------------------------------------------------
+    def set_param(self, pid: str, value: float) -> None:
+        """Automation (audio thread)."""
+        if self.values.get(pid) != value:
+            self.values[pid] = value
+            try:
+                ipid = int(pid)
+            except ValueError:
+                return
+            self.pending.append((ipid, float(value)))
+            self.mirror[ipid] = float(value)
+
+    def _params(self) -> list:
+        out = []
+        while self.pending:
+            pid, v = self.pending.popleft()
+            out.append((0, pid, v))
+        return out
+
+    def _run(self, inp, n: int, notes: list, params: list) -> np.ndarray:
+        inst, mb = self.inst, self.max_block
+        if n <= mb:
+            return inst.process(inp, n, notes, params, self.tbox)
+        out = np.zeros((n, 2))
+        t = self.tbox
+        for c0 in range(0, n, mb):
+            m = min(mb, n - c0)
+            sub_notes = [(o - c0, *rest) for o, *rest in notes if c0 <= o < c0 + m]
+            out[c0:c0 + m] = inst.process(None if inp is None else inp[c0:c0 + m], m, sub_notes,
+                                          params if c0 == 0 else [], t)
+        return out
+
+
+class PluginInstrument(PluginDevice):
+    _ids = count(1)
+
+    def __init__(self, sr, device, tbox, max_block, offline, saved_state) -> None:
+        super().__init__(sr, device, tbox, max_block, offline, saved_state)
+        self.notes: dict = {}  # engine note key -> (pitch, note id)
+        self.voices = self.notes  # engine/UI code checks `.voices` for activity
+
+    @property
+    def active(self) -> bool:
+        return bool(self.notes)
+
+    def kill_all(self) -> None:
+        self.notes.clear()
+
+    def process(self, n: int, events: list) -> np.ndarray | None:
+        notes = []
+        for off, typ, key, pitch, vel in events:
+            if typ == NOTE_ON:
+                old = self.notes.pop(key, None)
+                if old:
+                    notes.append((off, False, old[0], 0.0, old[1]))
+                nid = next(self._ids) & 0x7FFFFFFF
+                self.notes[key] = (pitch, nid)
+                notes.append((off, True, pitch, vel, nid))
+            elif typ == NOTE_OFF:
+                old = self.notes.pop(key, None)
+                if old:
+                    notes.append((off, False, old[0], 0.0, old[1]))
+            elif typ in (ALL_OFF, KILL):
+                for p, nid in self.notes.values():
+                    notes.append((off, False, p, 0.0, nid))
+                self.notes.clear()
+        if self.inst is None:
+            return None
+        params = self._params()
+        if not notes and not params and not self.notes and self.silent > SILENT_BLOCKS:
+            return None
+        out = self._run(None, n, notes, params)
+        if self.notes or np.abs(out).max() > 1e-6:
+            self.silent = 0
+        else:
+            self.silent += 1
+        return out
+
+
+class PluginEffect(PluginDevice):
+    def reset(self) -> None:
+        pass
+
+    def process(self, x: np.ndarray) -> np.ndarray:
+        if self.inst is None:
+            return x
+        out = self._run(x, len(x), [], self._params())
+        return out
+
+
+def create_plugin(role: str, sr: int, device: Device, tbox: Transport, max_block: int, offline: bool,
+                  saved_state: bytes | None):
+    cls = PluginInstrument if role == "instrument" else PluginEffect
+    return cls(sr, device, tbox, max_block, offline, saved_state)
