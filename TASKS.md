@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-28
+**Next free id:** GB-30
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -60,15 +60,13 @@ The packaged app runs from a read-only install folder with its own app-data: pat
       first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
 
-### GB-6 · Hostile projects: limit what loading may extract
-`security` · `P1` · `S` · SEC · depends on: —
-A crafted `.grooveborn` zip (zip bomb) could fill the disk while loading (`core.md`).
-- [ ] `load_project` checks each member's size, the total and the compression ratio before extracting
-- [ ] a clear, translated error (hy/ru/en); tests with crafted archives
-
 ### GB-7 · Hostile projects: validate `project.json`
-`security` · `P2` · `S` · SEC · depends on: GB-6
+`security` · `P2` · `S` · SEC · depends on: —
 - [ ] wrong types or values → a translated "not a valid Grooveborn project" message, never a traceback
+- [ ] the same message for what only a crafted archive does (GB-6 shows them with an English detail): a
+      DTD or too many elements in project.xml, too many audio files, an unknown packing method
+- [ ] clip values bounded before use: `warp.py` allocates `np.zeros((n, 2))` with `n` from a clip's `duration` and
+      `source_bpm` (a crafted value commits tens of GB); same for lengths, positions and counts
 - [ ] fuzz-style tests: missing keys, wrong types, huge numbers, unknown device kinds
 
 ### GB-8 · Engine block-time benchmark in the tests
@@ -153,6 +151,19 @@ ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
 Removes the manual Partner Center step of `store-release`.
 - [ ] Microsoft Store submission API or `msstore` CLI (pinned) in a release-only job with an environment
       secret (or OIDC); "What's new" from the CHANGELOG
+
+### GB-29 · Unpacked audio in the local cache folder, not AppData\Roaming
+`chore` · `P2` · `XS` · SEC · depends on: —
+`_temp_dir` unpacks under `AppDataLocation`, which is the roaming profile outside MSIX: gigabytes could roam.
+- [ ] unpack under `QStandardPaths.CacheLocation`; `sweep_cache` sweeps it and, once, the old location
+- [ ] the test fixture's and `snap.py`'s app-data stubs cover it; the privacy page still true (`test_web.py`)
+
+### GB-28 · Open big projects without freezing the window
+`ux` · `P3` · `S` · UX · depends on: —
+`load_project` unpacks all audio on the UI thread: a project with gigabytes of recordings freezes the window.
+- [ ] unpacking runs in a worker (like `RenderWorker`) with a progress bar and Cancel; the document is replaced
+      only when it finished
+- [ ] a cancelled or failed open leaves the current project and no unpacked files behind; tests
 
 ### GB-27 · Demo: the Pad's filter sweep, as in the Store pictures
 `ux` · `P3` · `XS` · UX · depends on: —

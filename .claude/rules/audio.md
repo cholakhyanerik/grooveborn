@@ -50,6 +50,18 @@ paths:
   pointer/length coming back through ctypes before reading memory.
 - Tests use the ctypes mocks in `tests/mock_plugins.py`; never load a real plug-in in tests.
 
+## Samples from files
+- `SampleStore.load()` reads only source rates from `MIN_RATE` 1 kHz to `MAX_RATE` 768 kHz and charges a file its
+  peak memory (`samples.decode_cost()`: decoded frames, the stereo copy, resample_poly's float64 and float32
+  copies). A file may take `MAX_DECODE_RATIO` (1000) times its size; beyond that, all files of a store share
+  `SHARED_ALLOWANCE` (256 MB) instead of a per-file floor, which 10,000 tiny files multiplied. Silent FLAC
+  decodes 5000:1. A refused, damaged or unreadable file goes into `_failed` (`store.failed(path)`); its clips
+  are silent and `MainWindow._report_unusable_samples()` names it after Open and Import. Everything that
+  allocates is inside the `try`, so a MemoryError marks the file failed instead of escaping.
+- soundfile reads no more frames than the header declares, so `info.frames` bounds the decode.
+- `dsp.resample()` keeps up/down at about `MAX_RESAMPLE_TERM` 4096 (`resample_ratio()`): resample_poly's filter
+  grows with them, and an odd rate (47,999 Hz) gets the nearest small ratio; every standard pair stays exact.
+
 ## Speed checks
 - `uv run pytest tests/test_engine.py` must stay green; render time must not grow (block-time
   benchmark: see TASKS.md).

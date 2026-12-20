@@ -42,7 +42,7 @@ from grooveborn.core.model import (
     safe_file_stem,
 )
 from grooveborn.core.presets import SYNTH_PRESETS, build_demo, new_project_template
-from grooveborn.core.project_io import load_project, save_project
+from grooveborn.core.project_io import ArchiveTooLarge, load_project, save_project
 from grooveborn.i18n import LANGUAGES, language, tr
 from grooveborn.ui.arrangement import MIDI_EXT, ArrangementView
 from grooveborn.ui.browser import Browser
@@ -80,6 +80,29 @@ def app_dir(*parts: str) -> Path:
     p = base.joinpath(*parts)
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def size_text(n: int) -> str:
+    """Bytes as KB, MB or GB, in the current language (a zip bomb's packed part is often under 1 MB)."""
+    if n >= 1 << 30:
+        return tr("unit.gb", n=f"{n / (1 << 30):.1f}")
+    if n >= 1 << 20:
+        return tr("unit.mb", n=f"{n / (1 << 20):.0f}")
+    return tr("unit.kb", n=str(max(n, 0) // 1024))
+
+
+def open_error_text(exc: Exception) -> str:
+    """What to tell the user when a project or DAWproject file can't be opened."""
+    if isinstance(exc, ArchiveTooLarge):
+        size, limit = size_text(exc.size), size_text(exc.limit)
+        if exc.reason == "disk":
+            return tr("msg.project_no_space", need=size, free=limit, drive=exc.drive)
+        if exc.reason == "ratio":
+            return tr("msg.project_bomb", size=size, packed=limit)
+        if exc.reason == "document":
+            return tr("msg.project_data_too_big", size=size, limit=limit)
+        return tr("msg.project_too_big", size=size, limit=limit)
+    return tr("msg.open_failed", err=str(exc))
 
 
 class MainWindow(QMainWindow):
@@ -365,15 +388,29 @@ class MainWindow(QMainWindow):
             self.load(open_path)
         elif auto.is_file() and not clean and QMessageBox.question(
                 self, APP_NAME, tr("msg.recover")) == QMessageBox.StandardButton.Yes:
-            self.load(str(auto))
-            self.doc.path = None
-            self.doc.dirty = True
+            if self.load(str(auto)):
+                self.doc.path = None
+                self.doc.dirty = True
+            else:
+                self._keep_unrecovered(auto)
         elif not self.settings.value("session/seen_demo", False, type=bool):
             build_demo(self.doc)
             self.settings.setValue("session/seen_demo", True)
         else:
             new_project_template(self.doc)
         self._after_load()
+
+    def _keep_unrecovered(self, auto: Path) -> None:
+        """A recovery that can't open now (a full disk, say) must not lose the work: the next autosave or a
+        normal close would replace or delete the file. Keep it under a dated name and say where."""
+        kept = auto.with_name(f"unrecovered-{time.strftime('%Y%m%d-%H%M%S')}{PROJECT_EXT}")
+        try:
+            auto.replace(kept)
+        except OSError as exc:
+            self.message(tr("msg.open_failed", err=str(exc)))
+            return
+        command = f"{tr('menu.file')} → {tr('menu.open')}".replace("&", "")
+        show_message(self, QMessageBox.Icon.Information, tr("msg.recovery_kept", path=str(kept), command=command))
 
     def _after_load(self) -> None:
         p = self.doc.project
@@ -843,8 +880,7 @@ class MainWindow(QMainWindow):
             return
         last = self.settings.value("dirs/projects", str(Path.home()))
         path, _ = QFileDialog.getOpenFileName(self, tr("menu.open"), last, f"{APP_NAME} (*{PROJECT_EXT})")
-        if path:
-            self.load(path)
+        if path and self.load(path):  # a refused file leaves the open project, its view and playhead alone
             self._after_load()
 
     def load(self, path: str) -> bool:
@@ -852,15 +888,21 @@ class MainWindow(QMainWindow):
             self.engine.stop()
             p = load_project(path, self._temp_dir("projects"))
         except Exception as exc:
-            show_message(self, QMessageBox.Icon.Critical, tr("msg.open_failed", err=str(exc)))
+            show_message(self, QMessageBox.Icon.Critical, open_error_text(exc))
             return False
         self.doc.reset(p, path)
         self._add_recent(path)
         self.settings.setValue("dirs/projects", str(Path(path).parent))
-        missing = [s.name for s in p.samples.values() if not Path(s.path).is_file()]
-        if missing:
-            self.message(tr("msg.missing_samples", names=", ".join(missing[:5])))
+        self._report_unusable_samples()
         return True
+
+    def _report_unusable_samples(self) -> None:
+        """After opening: name the samples whose file is gone or couldn't be decoded (damaged, or far bigger in
+        memory than on disk); their clips stay silent."""
+        store = self.ctx.store
+        bad = [s.name for s in self.doc.project.samples.values() if not Path(s.path).is_file() or store.failed(s.path)]
+        if bad:
+            self.message(tr("msg.missing_samples", names=", ".join(bad[:5])))
 
     def save(self) -> bool:
         if not self.doc.path or Path(self.doc.path).parent == app_dir("autosave"):
@@ -1018,12 +1060,13 @@ class MainWindow(QMainWindow):
         try:
             proj = import_dawproject(path, str(self._temp_dir("dawproject")))
         except Exception as exc:
-            show_message(self, QMessageBox.Icon.Critical, tr("msg.open_failed", err=str(exc)))
+            show_message(self, QMessageBox.Icon.Critical, open_error_text(exc))
             return
         self.engine.stop()
         self.doc.reset(proj)
         self.doc.dirty = True
         self._after_load()
+        self._report_unusable_samples()
 
     def export_midi(self) -> None:
         last = self.settings.value("dirs/export", str(Path.home()))

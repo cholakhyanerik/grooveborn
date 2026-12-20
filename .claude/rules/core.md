@@ -31,8 +31,27 @@ paths:
 
 ## Untrusted input (rule 9)
 Project, MIDI and DAWproject files come from anywhere. Treat them as hostile:
-- Zip members: extract by basename only into the project's cache folder (`load_project` does this);
-  never join a member name to a path as-is.
+- Archives (`.grooveborn`, `.dawproject`) go through `project_io`'s guard, never `z.read()` or
+  `z.open()` directly: `read_document()` for project.json / project.xml, then `plan_unpack()` for the members to
+  unpack, then `unpack_member()`. Only stored and deflated members (`METHODS`): bzip2/lzma/zstd pack a bomb 1000x
+  smaller and no writer we read uses them. Every ratio is measured against the archive's real size
+  (`os.fstat`), never a member's declared packed size, which a crafted central directory can fake.
+  - Song data: project.json at most `MAX_DOCUMENT` 1 GB, project.xml at most `dawproject.MAX_XML` 256 MB; above
+    `DOCUMENT_FLOOR` 4 MB at most `MAX_RATIO` times the archive (Grooveborn's own JSON packs up to 35:1); read
+    with `read(file_size)` so nothing inflates past the declared size. Memory is bounded by structure, which
+    padding can't move: project.json at most `MAX_VALUES` 20 M values (`check_json_size()`), project.xml no DTD
+    and at most `MAX_ELEMENTS` 2 M elements (`dawproject._check_xml()`).
+  - Members: at most `MAX_MEMBERS` 10,000; total at most `MAX_TOTAL` 64 GB, deflated members at most
+    `MAX_DEFLATED` 8 GB (padding buys ratio, never this; Grooveborn stores its audio as is), and above
+    `RATIO_FLOOR` 64 MB at most `MAX_RATIO` 200x the archive; free space on the cache's drive for the audio
+    plus as much again, up to `DISK_RESERVE` 1 GB (nothing for a project without audio). No per-file cap.
+- A refusal is `ArchiveTooLarge(reason, size, limit, drive)`; `main_window.open_error_text()` gives each reason
+  its own translated message. zipfile cuts every member at its declared size, so the planned sizes hold.
+- Each member is unpacked once, however many samples or clips use it, under `project_io.unpacked_name()`:
+  our own stem plus the member's suffix in lower case only if it is an audio one, never the archive's name
+  (`..`, `CON.wav`). Any member a sample names is unpacked: versions up to 0.1.1 saved whatever file the user
+  imported. A failed load (also a broken project.json after unpacking) removes what it unpacked
+  (`remove_unpacked()`). The DAWproject plan counts only `<Audio><File>` paths, never video.
 - Validate types and ranges from JSON before use; a bad file must raise a clear error, never crash
   the app or run code. No `eval`, `pickle` or `exec` on file contents.
 - MIDI parsing (`midifile.py`): bounds-check every length before slicing.
@@ -46,7 +65,8 @@ Project, MIDI and DAWproject files come from anywhere. Treat them as hostile:
   are built from it) and track colours through `safe_color()` (`#rrggbb` only; they reach Qt stylesheets).
 - Unpacked audio goes into a new folder per load (`MainWindow._temp_dir`), removed on a normal close;
   `sweep_cache()` removes folders untouched for two days (a running window touches its own every 2 minutes).
-- Limits for very large or compressed-bomb files: see TASKS.md.
+- Tests for the guard patch the limits down (`monkeypatch.setattr(project_io, "MAX_TOTAL", 1000)`) instead of
+  writing gigabytes; one test builds a real 80 MB bomb against the real limits.
 
 ## Exports
 - MIDI (`midifile.py`) and DAWproject (`dawproject.py`, XML via `xml.etree`) must round-trip with the

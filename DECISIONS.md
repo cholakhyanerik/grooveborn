@@ -3,6 +3,56 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-20 (GB-6)
+
+- **GB-1 skipped again (no browser tool); GB-6 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.
+- **The DAWproject importer got the same guard in this card.** *Why:* it had the same hole, and worse (whole
+  members read into memory, one copy per clip); rule 6 says a bug found is fixed now.
+- **Limits:** 64 GB in all, 1 GB of song data, and above 64 MB no more than 200:1 compression, per member and
+  over all. Free space on the cache's drive: the audio's size plus as much again, up to 1 GB. No per-file
+  cap. *Why:* the review showed that a 4 GB per-file cap and a 64 MB song-data cap were below what a save can
+  produce (RF64 WAV and long FLAC files, plug-in states in project.json). It also showed that a fixed 1 GB
+  reserve refused every project, even crash recovery, on a nearly full disk. The ratio check is what stops a
+  small file from making Grooveborn write gigabytes (stored audio is 1:1, deflated PCM about 1–2, a zip
+  bomb's zeros about 1000). Only a deflated, almost silent audio file over 64 MB could be refused wrongly.
+- **The ratio is checked over the whole set too, not only per member.** *Why:* many members just under the
+  floor would otherwise make a bomb together.
+- **Unpacked files get names of ours:** `<index>` for a project or `<new id>` for a DAWproject, plus the
+  member's suffix only if it is an audio one. Any member a sample names is unpacked. *Why:* an archive's name
+  could be `CON.wav`, `..` or another sample's name. Versions up to 0.1.1 saved any file the user imported
+  (`.caf`, `.w64`…), so refusing non-audio suffixes would lose their audio. soundfile reads those by content.
+- **Each refusal reason has its own message** (too big in all, song data too big, packed like a zip bomb, not
+  enough space on the named drive). *Why:* one message ("far more than any real project") was untrue for most
+  reasons, and "its drive" pointed at the file's drive instead of the cache's.
+- **After the security audit: ratios against the archive's real size, stored and deflated members only, a
+  pass over project.xml (no DTD, at most 2 million elements), at most 10,000 audio files, and a decode limit in
+  `SampleStore`.** *Why:* the audit showed that a faked packed size switched the ratio check off (1.3 KB wrote
+  180 MB), that a small project.xml with entities took gigabytes, and that silent FLAC decoded 5000:1. The real
+  file size can't be faked, and the other limits are far above real projects. The per-member ratio check went:
+  the total against the real size covers it and no longer refuses a nearly silent deflated stem.
+- **After the re-audit: sample rates 1 kHz–768 kHz, a decode ratio of 1000 with one 256 MB allowance per store
+  (instead of a 16 MB floor per file), at most 8 GB of deflated members, at most 20 M values in project.json,
+  project.xml at most 256 MB, and song data at the general 200:1 ratio.** *Why:* the re-audit showed that the
+  per-file floor added up over 10,000 tiny files, that a 52-byte WAV at 1,000,003 Hz built a gigabyte filter,
+  that padding a file (free to download when zipped) bought back ratio, that a 200:1 decode limit silenced
+  low-bitrate voice memos, and that a 20:1 song-data ratio refused Grooveborn's own files with duplicated
+  patterns (35:1). Limits by structure and on compressed content can't be padded around.
+- **Odd sample rates are resampled at the nearest small ratio (up/down at most about 4096).** *Why:* exact for
+  every standard pair; for 47,999 Hz the pitch error is 0.002 %, far below hearing.
+- **`unrecovered-*.grooveborn` files are never removed automatically.** *Why:* they hold the user's work;
+  they only appear after a failed recovery, and the message says where they are.
+- **Refusals that only a crafted file meets (a DTD, too many elements or files, an unknown packing) show the
+  generic "could not open" message with an English detail.** *Why:* GB-7 adds the translated "not a valid
+  Grooveborn project" message for invalid content; until then these are rare enough.
+- **The unpack cache stays in the app's AppData folder for now (a card, not this change).** *Why:* the Store
+  build's MSIX keeps that folder inside its package, so nothing roams there; moving it to the local cache
+  folder means handling the old folder's leftovers and three test stubs, which is its own small task.
+- **A free-space check can race with a recording or another window.** Accepted: the unpack then fails with
+  "disk full", the files it wrote are removed, and the error is shown.
+- **Sizes in messages use "." as the decimal point in every language.** *Why:* the app formats all its numbers
+  that way; a locale-aware format would be a separate change across the app.
+- **Version 0.1.5 (patch).** *Why:* a security fix, no new feature.
+
 ## 2026-12-20 (GB-5)
 
 - **GB-1 skipped again; GB-5 taken.** This session has no browser tool either, and GB-2 and GB-4 wait on GB-1.

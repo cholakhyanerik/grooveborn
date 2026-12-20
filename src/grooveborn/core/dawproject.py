@@ -10,8 +10,10 @@ import math
 import os
 import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Callable
 from itertools import count
 from pathlib import Path
+from xml.parsers import expat
 
 from grooveborn import APP_NAME, __version__
 from grooveborn.core.devices import make_device
@@ -29,7 +31,14 @@ from grooveborn.core.model import (
     new_id,
     safe_color,
 )
-from grooveborn.core.project_io import local_audio_path
+from grooveborn.core.project_io import (
+    local_audio_path,
+    plan_unpack,
+    read_document,
+    remove_unpacked,
+    unpack_member,
+    unpacked_name,
+)
 from grooveborn.core.timeline import clip_notes
 
 
@@ -148,13 +157,53 @@ def export_dawproject(p: Project, path: str, audio_info: dict[str, tuple[float, 
                         written.add(c.sample_id)
 
 
+MAX_ELEMENTS = 2_000_000  # a huge arrangement has a few hundred thousand; each costs about 90 bytes in memory
+MAX_XML = 256 << 20  # project.xml carries no plug-in states; attributes take about 5 times their size in memory
+
+
+def _check_xml(data: bytes) -> None:
+    """A fast pass before ElementTree builds anything: no DTD (entities multiply a small file in memory, and
+    DAWproject never uses one) and at most MAX_ELEMENTS elements."""
+    count = 0
+
+    def no_dtd(*_args) -> None:
+        raise ValueError("project.xml declares a DTD; DAWproject files never do")
+
+    def element(*_args) -> None:
+        nonlocal count
+        count += 1
+        if count > MAX_ELEMENTS:
+            raise ValueError(f"project.xml has more than {MAX_ELEMENTS} elements")
+
+    parser = expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = no_dtd
+    parser.EntityDeclHandler = no_dtd
+    parser.StartElementHandler = element
+    parser.Parse(data, True)
+
+
 def import_dawproject(path: str, extract_dir: str) -> Project:
     """Import tracks, tempo, notes and audio clips from a .dawproject file."""
     p = Project(name=Path(path).stem)
     with zipfile.ZipFile(path) as z:
-        root = ET.fromstring(z.read("project.xml"))
-        names = set(z.namelist())
-        os.makedirs(extract_dir, exist_ok=True)
+        xml = read_document(z, "project.xml", MAX_XML)
+        _check_xml(xml)
+        root = ET.fromstring(xml)
+        dest = Path(extract_dir)
+        dest.mkdir(parents=True, exist_ok=True)
+        audio = {f.get("path", "") for a in root.iter("Audio") if (f := a.find("File")) is not None}
+        plan = plan_unpack(z, audio & set(z.namelist()), dest)  # only what _import_clip may use (no video)
+        unpacked: dict[str, Path] = {}
+        by_path: dict[str, Sample] = {}  # one sample per file, however many clips play it (as add_sample)
+
+        def unpack(arc: str) -> str | None:
+            """The member `arc` unpacked once, however many clips use it; None if the archive doesn't hold it."""
+            if arc not in plan:
+                return None
+            if arc not in unpacked:
+                unpacked[arc] = dest / unpacked_name(new_id(), arc)
+                unpack_member(z, plan[arc], unpacked[arc])
+            return str(unpacked[arc])
 
         tempo = root.find("./Transport/Tempo")
         if tempo is not None:
@@ -202,17 +251,21 @@ def import_dawproject(path: str, extract_dir: str) -> Project:
                     walk_clips(child, track)
                 elif child.tag == "Clips" and track is not None:
                     for clip in child.findall("Clip"):
-                        _import_clip(p, track, clip, z, names, extract_dir)
+                        _import_clip(p, track, clip, unpack, by_path)
 
         arr = root.find("Arrangement")
-        if arr is not None:
-            for lanes in arr.findall("Lanes"):
-                walk_clips(lanes, None)
+        try:
+            if arr is not None:
+                for lanes in arr.findall("Lanes"):
+                    walk_clips(lanes, None)
+        except BaseException:
+            remove_unpacked(unpacked.values())
+            raise
     return p
 
 
-def _import_clip(p: Project, t: Track, clip: ET.Element, z: zipfile.ZipFile, names: set[str],
-                 extract_dir: str) -> None:
+def _import_clip(p: Project, t: Track, clip: ET.Element, unpack: Callable[[str], str | None],
+                 by_path: dict[str, Sample]) -> None:
     start = float(clip.get("time", 0))
     duration = float(clip.get("duration", 4))
     play_start = float(clip.get("playStart", 0))
@@ -230,16 +283,16 @@ def _import_clip(p: Project, t: Track, clip: ET.Element, z: zipfile.ZipFile, nam
         if f is None:
             return
         arc = f.get("path", "")
-        if arc in names:
-            target = os.path.join(extract_dir, f"{new_id()}{Path(arc).suffix}")
-            with z.open(arc) as src, open(target, "wb") as out:
-                out.write(src.read())
+        if inside := unpack(arc):
+            target = inside
         elif (local := local_audio_path(arc)) and os.path.isfile(local):  # a local audio file, never a network path
             target = local
         else:
             return
-        s = Sample(new_id(), Path(arc).stem, target)
-        p.samples[s.id] = s
+        s = by_path.get(target)
+        if s is None:
+            s = by_path[target] = Sample(new_id(), Path(arc).stem, target)
+            p.samples[s.id] = s
         fades = {"fade_in": float(clip.get("fadeInTime", 0)), "fade_out": float(clip.get("fadeOutTime", 0))}
         warps = sorted((float(w.get("time", 0)), float(w.get("contentTime", 0))) for w in clip.iter("Warp"))
         if len(warps) >= 2 and warps[-1][0] > warps[0][0] and warps[-1][1] > warps[0][1]:

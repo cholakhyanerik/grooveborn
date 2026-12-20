@@ -391,6 +391,105 @@ def test_mixer_rebuild_leaves_no_old_strips_behind(window):
     assert all(s.isVisible() for s in strips)
 
 
+def test_opening_a_too_big_archive_says_why(window, tmp_path, monkeypatch):
+    """Open shows the refusal in the user's language (Import uses the same text) and leaves the open project,
+    its view and the playhead alone (a refused Open used to reset them)."""
+    import json
+    import zipfile
+
+    from PySide6.QtWidgets import QFileDialog
+
+    from grooveborn.core import project_io
+    from grooveborn.core.document import Document
+    from grooveborn.i18n import tr
+    from grooveborn.ui.main_window import size_text
+
+    w, _app = window
+    shown: list[str] = []
+    monkeypatch.setattr("grooveborn.ui.main_window.show_message", lambda _parent, _icon, text: shown.append(text))
+    monkeypatch.setattr(project_io, "MAX_TOTAL", 1000)
+    data = Document().project.to_dict()
+    data["samples"] = [{"id": "a", "name": "a", "path": "samples/a.wav"}]
+    path = tmp_path / "big.grooveborn"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("project.json", json.dumps(data))
+        z.writestr("samples/a.wav", bytes(3 << 20))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    before = w.doc.project
+    w.engine.set_position(8.0)
+    w.open_dialog()
+    assert w.doc.project is before and abs(w.engine.beat() - 8.0) < 1e-3  # whole samples
+    assert shown == [tr("msg.project_too_big", size=size_text(3 << 20), limit=size_text(1000))]
+
+
+def test_opening_names_audio_it_could_not_decode(window, tmp_path):
+    """A damaged or refused audio file went silent without a word: only files that were gone were listed."""
+    from grooveborn.core.document import Document
+    from grooveborn.core.model import AUDIO, AudioClip
+    from grooveborn.core.project_io import save_project
+
+    w, _app = window
+    bad = tmp_path / "bad.wav"
+    bad.write_bytes(b"RIFF but not audio")
+    doc = Document()
+    t = doc.add_track(AUDIO, name="Vox")
+    t.clips.append(AudioClip("c1", doc.add_sample(str(bad), "Broken take").id, 0.0, 0.0, 1.0))
+    path = tmp_path / "bad.grooveborn"
+    save_project(doc.project, path)
+    before = w.doc.project
+    try:
+        assert w.load(str(path))
+        assert "Broken take" in w.status_msg.text()
+    finally:
+        w.doc.reset(before)
+        w._after_load()
+
+
+def test_a_failed_recovery_keeps_the_autosave(window, monkeypatch):
+    """The empty project used to be marked unsaved, so the next autosave (or closing) replaced the work."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from grooveborn.ui import main_window
+
+    w, _app = window
+    auto = main_window.app_dir("autosave") / f"autosave{main_window.PROJECT_EXT}"
+    auto.write_bytes(b"not a project")
+    shown: list[str] = []
+    monkeypatch.setattr("grooveborn.ui.main_window.show_message", lambda _parent, _icon, text: shown.append(text))
+    monkeypatch.setattr(QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
+    w.settings.setValue("session/clean", False)
+    w.doc.dirty = False
+    w._startup(None)
+    kept = list(auto.parent.glob(f"unrecovered-*{main_window.PROJECT_EXT}"))
+    assert not auto.exists() and len(kept) == 1 and kept[0].read_bytes() == b"not a project"
+    assert not w.doc.dirty
+    assert str(kept[0]) in shown[-1]
+    kept[0].unlink()
+
+
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_refused_archive_messages_in_every_language(window, lang):
+    from grooveborn import i18n
+    from grooveborn.core.project_io import ArchiveTooLarge
+    from grooveborn.ui.main_window import open_error_text, size_text
+
+    i18n.set_language(lang)
+    try:
+        texts = {r: open_error_text(ArchiveTooLarge(r, 5 << 30, 1 << 30, "C:\\")) for r in
+                 ("disk", "ratio", "document", "total")}
+        assert len(set(texts.values())) == 4
+        for text in texts.values():
+            assert size_text(5 << 30) in text and size_text(1 << 30) in text
+        assert "C:\\" in texts["disk"]
+        assert size_text(80 << 20) == i18n.tr("unit.mb", n="80")
+        assert size_text(80 << 10) == i18n.tr("unit.kb", n="80")  # it showed "0 MB"
+        assert size_text(10) == i18n.tr("unit.kb", n="0") and size_text(0) == i18n.tr("unit.kb", n="0")
+        assert open_error_text(ValueError("boom")) == i18n.tr("msg.open_failed", err="boom")
+    finally:
+        i18n.set_language("en")
+
+
 def test_browser_tabs_fit_in_the_main_window(window):
     w, app = window
     w.resize(1366, 768)  # a common laptop screen

@@ -4,6 +4,38 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.5] - 2026-12-20
+
+### Security
+- A project or DAWproject file can no longer fill your disk while it opens. Before it unpacks anything,
+  Grooveborn checks how much the file would unpack to. It refuses more than 64 GB in all, anything packed so
+  tightly that only a "zip bomb" would be, and anything that would leave less free space on the drive than
+  the audio itself takes (up to 1 GB). A refused file gets a message that says why, in your language, and
+  nothing is unpacked. (GB-6)
+- A project's song data (`project.json` / `project.xml`) over 1 GB, or packed like a zip bomb, is refused
+  before it is read into memory. (GB-6)
+- Audio inside a project is unpacked under names Grooveborn chooses, never the names written in the file, and
+  is removed again if opening fails for any reason. (GB-6)
+- A file can no longer fake how tightly it is packed to slip past these checks, and only the two kinds of
+  packing that music apps really use are accepted. A DAWproject's `project.xml` that would multiply itself in
+  memory (a DTD with entities, or millions of elements) is refused. (GB-6)
+- Audio files in a project can no longer take gigabytes of memory: a few KB of silent FLAC used to decode to
+  hundreds of MB, and a file with an odd sample rate made the resampler build a gigantic filter. A file may take
+  up to 1000 times its size in memory (all files together 256 MB more), sample rates from 1 kHz to 768 kHz are
+  read, and a file beyond that stays silent. After opening, Grooveborn names the audio files it couldn't read
+  (before, only missing ones). (GB-6)
+- Padding a file with data that costs nothing to download no longer helps it past the checks: compressed audio
+  may unpack to 8 GB at most, and the song data's memory is bounded by its structure. (GB-6)
+
+### Fixed
+- Importing a DAWproject no longer reads each audio file whole into memory, no longer writes a copy of an
+  audio file for every clip that plays it, and no longer saves that audio once per clip afterwards. (GB-6)
+- Choosing a project in File → Open that can't be opened no longer moves the playhead to the start or
+  changes the selection in the project you have open. (GB-6)
+- If restoring the auto-saved project after a crash fails (for example on a full disk), the work is no longer
+  lost: the file is kept under a dated name and Grooveborn says where, to open it later. Before, the next
+  autosave or closing the app replaced it. (GB-6)
+
 ## [0.1.4] - 2026-12-20
 
 ### Added
@@ -117,6 +149,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.5]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.1...v0.1.2

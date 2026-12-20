@@ -114,10 +114,21 @@ EN = {
     "msg.keyboard_off": "Computer keyboard piano off",
     "msg.keyboard_on": "Computer keyboard piano on: Z…M and Q…U play notes, [ ] change octave",
     "msg.midi_failed": "Could not open the MIDI input.",
-    "msg.missing_samples": "Missing audio files: {names}",
+    "msg.missing_samples": "Audio files that are missing or can't be read: {names}",
     "msg.no_audio": "Audio output is unavailable: {err}", "msg.no_input": "Audio input is unavailable: {err}",
     "msg.nothing_export": "The project is empty — add some clips first.",
     "msg.nothing_redo": "Nothing to redo", "msg.nothing_undo": "Nothing to undo", "msg.octave": "Octave {n}",
+    "msg.project_too_big": "This file can't be opened: it would unpack to {size}, more than the {limit} "
+                           "Grooveborn unpacks from one file. Nothing was unpacked.",
+    "msg.project_data_too_big": "This file can't be opened: its song data is {size}, more than the {limit} "
+                                "Grooveborn reads. Nothing was unpacked.",
+    "msg.project_bomb": "This file can't be opened: {packed} in it would unpack to {size}. Files made to fill "
+                        "a disk are packed that tightly, audio almost never. Nothing was unpacked.",
+    "msg.project_no_space": "Opening this file needs {need} of free space on {drive}, where Grooveborn unpacks "
+                            "audio, and {drive} has {free}. Free up some space there and try again.",
+    "unit.kb": "{n} KB", "unit.mb": "{n} MB", "unit.gb": "{n} GB",
+    "msg.recovery_kept": "The unsaved work couldn't be restored now, so it was kept in {path}. Open it with "
+                         "{command} once the problem is solved.",
     "msg.open_failed": "Could not open the project:\n{err}", "msg.open_folder": "Open the folder with the exported files?",
     "msg.recorded": "Recording added.", "msg.recording": "Recording…",
     "msg.recover": "Grooveborn was not closed properly last time. Restore the auto-saved project?",
@@ -288,10 +299,23 @@ RU = {
     "msg.export_failed": "Ошибка экспорта:\n{err}", "msg.exported": "Экспортировано: {name}",
     "msg.keyboard_off": "Клавиатурное пианино выключено",
     "msg.keyboard_on": "Клавиатурное пианино включено: Z…M и Q…U — ноты, [ ] — октава",
-    "msg.midi_failed": "Не удалось открыть MIDI-вход.", "msg.missing_samples": "Отсутствуют аудиофайлы: {names}",
+    "msg.midi_failed": "Не удалось открыть MIDI-вход.", "msg.missing_samples": "Отсутствующие или нечитаемые аудиофайлы: {names}",
     "msg.no_audio": "Аудиовыход недоступен: {err}", "msg.no_input": "Аудиовход недоступен: {err}",
     "msg.nothing_export": "Проект пуст — сначала добавьте клипы.",
     "msg.nothing_redo": "Нечего повторять", "msg.nothing_undo": "Нечего отменять", "msg.octave": "Октава {n}",
+    "msg.project_too_big": "Этот файл нельзя открыть: в распакованном виде он занял бы {size}, а Grooveborn "
+                           "распаковывает из одного файла не больше {limit}. Ничего не было распаковано.",
+    "msg.project_data_too_big": "Этот файл нельзя открыть: данные трека в нём занимают {size}, а Grooveborn "
+                                "читает не больше {limit}. Ничего не было распаковано.",
+    "msg.project_bomb": "Этот файл нельзя открыть: из {packed} данных в нём при распаковке получилось бы {size}. "
+                        "Так плотно бывают сжаты файлы, созданные для заполнения диска, а аудио — почти никогда. "
+                        "Ничего не было распаковано.",
+    "msg.project_no_space": "Чтобы открыть этот файл, нужно {need} свободного места на диске {drive}, куда "
+                            "Grooveborn распаковывает аудио, а на нём свободно {free}. Освободите место на этом "
+                            "диске и попробуйте ещё раз.",
+    "unit.kb": "{n} КБ", "unit.mb": "{n} МБ", "unit.gb": "{n} ГБ",
+    "msg.recovery_kept": "Сейчас не удалось восстановить автосохранённый проект, поэтому он сохранён в файле "
+                         "{path}. Откройте его через {command}, когда проблема будет решена.",
     "msg.open_failed": "Не удалось открыть проект:\n{err}",
     "msg.open_folder": "Открыть папку с экспортированными файлами?",
     "msg.recorded": "Запись добавлена.", "msg.recording": "Идёт запись…",
@@ -466,10 +490,24 @@ HY = {
     "msg.export_failed": "Արտահանումը ձախողվեց՝\n{err}", "msg.exported": "Արտահանվեց՝ {name}",
     "msg.keyboard_off": "Ստեղնաշարային դաշնամուրն անջատված է",
     "msg.keyboard_on": "Ստեղնաշարային դաշնամուրը միացված է․ Z…M և Q…U՝ նոտաներ, [ ]՝ օկտավա",
-    "msg.midi_failed": "Չհաջողվեց բացել MIDI մուտքը։", "msg.missing_samples": "Բացակայող աուդիո ֆայլեր՝ {names}",
+    "msg.midi_failed": "Չհաջողվեց բացել MIDI մուտքը։", "msg.missing_samples": "Բացակայող կամ չկարդացվող աուդիո ֆայլեր՝ {names}",
     "msg.no_audio": "Աուդիո ելքը հասանելի չէ՝ {err}", "msg.no_input": "Աուդիո մուտքը հասանելի չէ՝ {err}",
     "msg.nothing_export": "Նախագիծը դատարկ է․ նախ ավելացրեք կլիպեր։",
     "msg.nothing_redo": "Վերադարձնելու բան չկա", "msg.nothing_undo": "Հետարկելու բան չկա",
+    "msg.project_too_big": "Այս ֆայլը հնարավոր չէ բացել․ ապափաթեթավորելուց հետո այն կզբաղեցներ {size}, իսկ "
+                           "Grooveborn-ը մեկ ֆայլից ապափաթեթավորում է առավելագույնը {limit}։ "
+                           "Ոչինչ չի ապափաթեթավորվել։",
+    "msg.project_data_too_big": "Այս ֆայլը հնարավոր չէ բացել․ դրա երգի տվյալները զբաղեցնում են {size}, իսկ "
+                                "Grooveborn-ը կարդում է առավելագույնը {limit}։ Ոչինչ չի ապափաթեթավորվել։",
+    "msg.project_bomb": "Այս ֆայլը հնարավոր չէ բացել․ դրա մեջ եղած {packed} տվյալներն ապափաթեթավորելիս "
+                        "կդառնային {size}։ Այդքան ուժեղ սեղմված են լինում սկավառակը լցնելու համար ստեղծված "
+                        "ֆայլերը, իսկ աուդիոն՝ գրեթե երբեք։ Ոչինչ չի ապափաթեթավորվել։",
+    "msg.project_no_space": "Այս ֆայլը բացելու համար անհրաժեշտ է {need} ազատ տեղ {drive} սկավառակում, որտեղ "
+                            "Grooveborn-ն ապափաթեթավորում է աուդիոն, իսկ այնտեղ ազատ է {free}։ Ազատեք տեղ "
+                            "այդ սկավառակում և նորից փորձեք։",
+    "unit.kb": "{n} ԿԲ", "unit.mb": "{n} ՄԲ", "unit.gb": "{n} ԳԲ",
+    "msg.recovery_kept": "Այս պահին չհաջողվեց վերականգնել ավտոմատ պահպանված նախագիծը, ուստի այն պահվել է {path} "
+                         "ֆայլում։ Բացեք այն {command} հրամանով, երբ խնդիրը լուծվի։",
     "msg.octave": "Օկտավա {n}", "msg.open_failed": "Չհաջողվեց բացել նախագիծը՝\n{err}",
     "msg.open_folder": "Բացե՞լ արտահանված ֆայլերով թղթապանակը։",
     "msg.recorded": "Ձայնագրությունն ավելացվեց։", "msg.recording": "Ձայնագրվում է…",

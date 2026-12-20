@@ -1,6 +1,7 @@
 """Small DSP toolkit (vectorised with numpy/scipy; no per-sample Python loops)."""
 
 import math
+from fractions import Fraction
 
 import numpy as np
 lazy import scipy.signal as sps  # heavy import, only needed once audio runs
@@ -80,11 +81,27 @@ def onepole_lp(x: np.ndarray, coef: float, state: np.ndarray):
     return sps.lfilter([1.0 - coef], [1.0, -coef], x, axis=0, zi=state)
 
 
+MAX_RESAMPLE_TERM = 4096  # 768 kHz -> 44.1 kHz is 2560/147: every standard pair of rates stays exact
+
+
+def resample_ratio(sr_from: int, sr_to: int) -> tuple[int, int]:
+    """(up, down) for resample_poly, both about MAX_RESAMPLE_TERM at most: its filter grows with them, so an odd
+    rate (47 999 Hz, or a crafted 1 000 003 Hz) uses the nearest small ratio, a pitch error far below hearing."""
+    exact = Fraction(int(sr_to), int(sr_from))
+    if max(exact.numerator, exact.denominator) <= MAX_RESAMPLE_TERM:
+        return exact.numerator, exact.denominator
+    big = max(exact, 1 / exact)
+    if big > MAX_RESAMPLE_TERM:
+        raise ValueError(f"can't resample {sr_from} Hz to {sr_to} Hz")
+    near = big.limit_denominator(max(1, int(MAX_RESAMPLE_TERM / big)))
+    return (near.numerator, near.denominator) if exact >= 1 else (near.denominator, near.numerator)
+
+
 def resample(data: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
     if sr_from == sr_to or len(data) == 0:
         return data
-    g = math.gcd(int(sr_from), int(sr_to))
-    return sps.resample_poly(data, int(sr_to) // g, int(sr_from) // g, axis=0).astype(np.float32)
+    up, down = resample_ratio(sr_from, sr_to)
+    return sps.resample_poly(data, up, down, axis=0).astype(np.float32)
 
 
 def peaks(mono: np.ndarray, step: int = 256) -> np.ndarray:

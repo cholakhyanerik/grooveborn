@@ -24,7 +24,20 @@ class SampleData:
         return len(self.frames) / self.sr
 
 
+# Audio files come from projects of any origin: a few KB of silent FLAC decode to gigabytes (`audio.md`).
+MIN_RATE, MAX_RATE = 1000, 768_000  # source sample rates outside this are refused: resampling them explodes
+MAX_DECODE_RATIO = 1000  # memory per byte of file: low-bitrate speech about 150, silent FLAC 5000
+SHARED_ALLOWANCE = 256 << 20  # what all of a store's files together may take beyond their own ratio
+
+
+def decode_cost(frames: int, channels: int, source_sr: int, sr: int) -> int:
+    """Peak bytes to decode and convert a file: its float32 frames and their stereo copy, then the resampled
+    float64 and float32 copies at `sr` and the mono mix for the peaks."""
+    return int(frames * (4 * max(channels, 1) + 8) + frames * sr / max(source_sr, 1) * 28)
+
+
 def read_audio(path: str) -> tuple[np.ndarray, int]:
+    """Decode a whole file: soundfile reads no more frames than its header declares."""
     data, sr = sf.read(path, dtype="float32", always_2d=True)
     return data, sr
 
@@ -48,6 +61,7 @@ class SampleStore:
         self.sr = sr
         self._cache: dict[str, SampleData] = {}
         self._failed: set[str] = set()
+        self._allowance = SHARED_ALLOWANCE
         self._lock = threading.Lock()
 
     def set_sample_rate(self, sr: int) -> None:
@@ -55,6 +69,7 @@ class SampleStore:
             if sr != self.sr:
                 self.sr = sr
                 self._cache.clear()
+                self._allowance = SHARED_ALLOWANCE
 
     def load(self, path: str) -> SampleData | None:
         with self._lock:
@@ -63,15 +78,24 @@ class SampleStore:
             return hit
         if path in self._failed or not Path(path).is_file():
             return None
-        try:
+        try:  # everything that allocates is inside: a MemoryError marks the file failed instead of escaping
+            info = sf.info(path)
+            if not MIN_RATE <= info.samplerate <= MAX_RATE:
+                raise ValueError(f"{path}: sample rate {info.samplerate} Hz")
+            extra = (decode_cost(info.frames, info.channels, info.samplerate, self.sr)
+                     - MAX_DECODE_RATIO * Path(path).stat().st_size)
+            with self._lock:
+                if extra > self._allowance:
+                    raise ValueError(f"{path} would decode to far more than its size")
+                self._allowance -= max(extra, 0)
             raw, src_sr = read_audio(path)
-        except Exception:
+            ch = raw.shape[1]
+            stereo = dsp.resample(to_stereo(raw), src_sr, self.sr)
+            sd = SampleData(np.ascontiguousarray(stereo, np.float32), self.sr, src_sr, ch,
+                            dsp.peaks(stereo.mean(axis=1)))
+        except Exception:  # unreadable, damaged or too big: the clip stays silent and the window lists it
             self._failed.add(path)
             return None
-        ch = raw.shape[1]
-        stereo = dsp.resample(to_stereo(raw), src_sr, self.sr)
-        sd = SampleData(np.ascontiguousarray(stereo, np.float32), self.sr, src_sr, ch,
-                        dsp.peaks(stereo.mean(axis=1)))
         with self._lock:
             self._cache[path] = sd
         return sd
@@ -84,6 +108,11 @@ class SampleStore:
             self._cache[path] = sd
             self._failed.discard(path)
         return sd
+
+    def failed(self, path: str) -> bool:
+        """`path` couldn't be decoded (unreadable, damaged or too big): its clips are silent."""
+        with self._lock:
+            return path in self._failed
 
     def cached(self, path: str) -> SampleData | None:
         with self._lock:
