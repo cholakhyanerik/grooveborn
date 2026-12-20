@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QLabel, QMessageBox, QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QLayout, QMessageBox, QSizePolicy, QWidget
 
 from grooveborn import APP_NAME
 from grooveborn.core.devices import ParamSpec, format_value
@@ -16,6 +16,23 @@ from grooveborn.ui import theme
 # Text from files (track, sample, plug-in and parameter names; errors quoting them) is shown only through these.
 # Qt renders text that looks like HTML in labels, tooltips and message boxes, and a crafted name such as
 # `<img src="//host/x.png">` would make it load that picture from another computer (rule 9, ui.md).
+
+
+def clear_layout(owner: QWidget, layout: QLayout) -> None:
+    """Remove every widget of a panel's row (mixer strips, devices) before it is filled again.
+
+    The panel takes the focus first: hiding a focused child passes the focus down the tab chain to the tempo
+    box, where Space and the keyboard piano would type. The widgets are hidden and unparented, because
+    deleteLater() waits for the event loop and until then they would still be drawn behind the new ones."""
+    focused = QApplication.focusWidget()
+    if focused is not None and owner.isAncestorOf(focused):
+        owner.setFocus(Qt.FocusReason.OtherFocusReason)
+    while layout.count():
+        w = layout.takeAt(0).widget()
+        if w:
+            w.hide()
+            w.setParent(None)
+            w.deleteLater()
 
 
 def plain_label(text: str = "") -> QLabel:

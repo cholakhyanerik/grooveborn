@@ -20,7 +20,7 @@ from grooveborn.core.devices import EFFECT_KINDS, SPECS, ParamSpec, device_spec
 from grooveborn.core.model import AUDIO, BUS, INSTRUMENT, MASTER, Track
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
-from grooveborn.ui.widgets import Fader, Knob, bind_value, plain_tip
+from grooveborn.ui.widgets import Fader, Knob, bind_value, clear_layout, plain_tip
 
 PAN = ParamSpec("pan", "p.pan", -1.0, 1.0, 0.0)
 SEND = ParamSpec("send", "p.send", 0.0, 1.0, 0.0, "%")
@@ -213,11 +213,7 @@ class MixerPanel(QWidget):
                 s.sync()
 
     def rebuild(self) -> None:
-        while self.row.count():
-            it = self.row.takeAt(0)
-            w = it.widget()
-            if w:
-                w.deleteLater()
+        clear_layout(self, self.row)
         self.strips.clear()
         p = self.ctx.project
         for t in [x for x in p.tracks if x.kind != BUS] + p.buses():

@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-27
+**Next free id:** GB-28
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -52,18 +52,13 @@ The packaged app runs from a read-only install folder with its own app-data: pat
 - [ ] no errors in `errors.log`; anything broken is fixed; the test package is removed afterwards
 
 ### GB-4 · Store: submit Grooveborn
-`chore` · `P1` · `S` · STORE · depends on: GB-2, GB-5
-- [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, screenshots, privacy URL (in `store/listing.md`),
+`chore` · `P1` · `S` · STORE · depends on: GB-2
+- [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, the screenshots of each language from
+      `store/screenshots/<lang>/` (render again first if the UI changed), privacy URL (in `store/listing.md`),
       capability notes
 - [ ] the Store page (`https://apps.microsoft.com/detail/<Store ID>`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
       first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
-
-### GB-5 · Store screenshots in Armenian and Russian
-`ux` · `P1` · `XS` · STORE · depends on: —
-`store/screenshots/` has English pictures only; each listing should show its own language.
-- [ ] `run-app` `snap.py` (real fonts) for arrangement, step sequencer, mixer, devices in hy and ru
-- [ ] files in `store/screenshots/hy/` and `ru/`, referenced in `store/listing.md`
 
 ### GB-6 · Hostile projects: limit what loading may extract
 `security` · `P1` · `S` · SEC · depends on: —
@@ -158,6 +153,12 @@ ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
 Removes the manual Partner Center step of `store-release`.
 - [ ] Microsoft Store submission API or `msstore` CLI (pinned) in a release-only job with an environment
       secret (or OIDC); "What's new" from the CHANGELOG
+
+### GB-27 · Demo: the Pad's filter sweep, as in the Store pictures
+`ux` · `P3` · `XS` · UX · depends on: —
+The Store screenshots show a cutoff automation lane on the Pad; the demo a new user opens has none.
+- [ ] `build_demo` adds the sweep from `snap.py`'s `PAD_SWEEP` (lane visible); `snap.py` stops adding its own
+- [ ] it sounds right in the demo (listen to a render); test that the demo has the lane; Store pictures rendered again
 
 ---
 

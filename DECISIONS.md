@@ -3,6 +3,33 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-20 (GB-5)
+
+- **GB-1 skipped again; GB-5 taken.** This session has no browser tool either, and GB-2 and GB-4 wait on GB-1.
+  *Why:* rule 12; GB-5 was the first To Do card with nothing to wait for.
+- **All three screenshot sets were rendered again, English too, and moved to `store/screenshots/<lang>/`**
+  (README points at `en/`). *Why:* the English pictures came from an older build (no Plug-ins browser tab,
+  a text cursor in the tempo box, an outline behind the mixer's first strip). Every listing should show the
+  same, current window, and one folder per language matches how Partner Center takes them.
+- **The Store scene is fixed in `snap.py --store`:** bar 6 of the demo, the Lead melody open (Drums for the step
+  sequencer), a Pad filter sweep, meters and CPU from rendering two beats of the demo, the browser on its
+  Instruments tab. *Why:* it repeats exactly, shows real features (automation, effects, presets) and real
+  numbers, and never shows the owner's folders or sound card.
+- **The Pad sweep exists only in the screenshot scene, not in the demo.** *Why:* changing the demo changes what
+  every new user hears; that would be a product decision, not part of a screenshot card.
+- **`snap.py` substitutes `Segoe UI Symbol` for missing glyphs instead of adding it to the app's font list.**
+  *Why:* the real Windows window already draws "↳" next to Armenian text (checked on the native platform);
+  only the offscreen platform lacks the fallback.
+- **The Armenian velocity heading is "Ուժգն․"** (translator), not a smaller font. *Why:* the full word is
+  64 px in a 52 px column, the abbreviation keeps the term the undo entry uses, and 6 pt text would be hard to
+  read. The heading is also elided now, so a future translation can't overflow it.
+- **A plug-in track's type label (the plug-in's name) gets at most 45 % of the header row.** *Why:* the track
+  name is what the user chose and needs most; the type is a hint.
+- **When a panel rebuilds around the focused widget, the panel itself takes the focus** (`clear_layout`), not
+  the arrangement. *Why:* the user was working in that panel; keeping the focus there means Space and the
+  piano keys still work, without moving them to another part of the window.
+- **Version 0.1.4 (patch).** *Why:* fixes and Store pictures, no new feature.
+
 ## 2026-12-20
 
 - **Wrangler's login and local secrets are out of Claude's reach**, by the owner's decision after the GB-3 audit:

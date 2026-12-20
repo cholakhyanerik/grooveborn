@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QAbstractScrollArea, QColorDialog, QInputDialog, QMenu
 
 from grooveborn.core.devices import ParamSpec, automatable_params, device_spec, format_value
@@ -41,6 +41,17 @@ VOLUME_SPEC = ParamSpec("volume", "p.volume", -60.0, 6.0, 0.0, "dB")
 PAN_SPEC = ParamSpec("pan", "p.pan", -1.0, 1.0, 0.0)
 AUDIO_EXT = (".wav", ".flac", ".ogg", ".mp3", ".aif", ".aiff", ".opus")
 MIDI_EXT = (".mid", ".midi")
+HEADER_TEXT_X = 14  # after the colour bar
+HEADER_METER_W = 16  # the level meter at the right edge, with a gap before it
+KIND_SHARE = 0.45  # at most this much of the first row for the type label (a plug-in's name can be long)
+
+
+def header_labels(name: str, kind: str, name_fm: QFontMetrics, kind_fm: QFontMetrics) -> tuple[str, str]:
+    """Track name and type label, elided so they share the header's first row without touching."""
+    room = HEADER_W - HEADER_TEXT_X - HEADER_METER_W
+    kind = kind_fm.elidedText(kind, Qt.TextElideMode.ElideRight, int(room * KIND_SHARE))
+    name_room = room - kind_fm.horizontalAdvance(kind) - 8
+    return name_fm.elidedText(name, Qt.TextElideMode.ElideRight, int(name_room)), kind
 
 
 def lane_spec(track: Track, target: str) -> tuple[ParamSpec, str]:
@@ -596,20 +607,24 @@ class ArrangementView(QAbstractScrollArea):
                 if t.id == sel:
                     p.fillRect(QRectF(0, y, HEADER_W, r.h), QColor(theme.BG3))
                 p.fillRect(QRectF(0, y, 5, r.h - 1), QColor(t.color))
+                ds = device_spec(t.instrument) if t.instrument else None
+                f.setPointSizeF(9.5)
+                f.setBold(True)
+                name_fm = QFontMetrics(f)
+                f.setBold(False)
+                f.setPointSizeF(7.5)
+                name, kind = header_labels(t.name, tr(ds.label) if ds else tr(f"kind.{t.kind}"), name_fm, QFontMetrics(f))
+                p.setFont(f)
+                p.setPen(QColor(theme.TEXT_DIM))
+                p.drawText(QRectF(HEADER_TEXT_X, y + 5, HEADER_W - HEADER_TEXT_X - HEADER_METER_W, 18),
+                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, kind)
                 f.setPointSizeF(9.5)
                 f.setBold(True)
                 p.setFont(f)
                 p.setPen(QColor(theme.TEXT))
-                p.drawText(QRectF(14, y + 5, HEADER_W - 50, 18), Qt.AlignmentFlag.AlignVCenter,
-                           p.fontMetrics().elidedText(t.name, Qt.TextElideMode.ElideRight, HEADER_W - 56))
+                p.drawText(QRectF(HEADER_TEXT_X, y + 5, HEADER_W - HEADER_TEXT_X - HEADER_METER_W, 18),
+                           Qt.AlignmentFlag.AlignVCenter, name)
                 f.setBold(False)
-                f.setPointSizeF(7.5)
-                p.setFont(f)
-                p.setPen(QColor(theme.TEXT_DIM))
-                ds = device_spec(t.instrument) if t.instrument else None
-                kind = tr(ds.label) if ds else tr(f"kind.{t.kind}")
-                p.drawText(QRectF(HEADER_W - 92, y + 5, 80, 18),
-                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, kind)
                 for key, rect in self._header_buttons(t, y).items():
                     on = {"M": t.mute, "S": t.solo, "R": t.arm,
                           "A": any(a.visible for a in t.automation)}[key]

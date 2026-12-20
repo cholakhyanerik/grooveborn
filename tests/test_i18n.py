@@ -37,3 +37,9 @@ def test_same_keys_and_placeholders():
         for k, v in table.items():
             ph = {f for _, f, _, _ in fmt.parse(v) if f}
             assert ph == {f for _, f, _, _ in fmt.parse(en[k]) if f}, (lang, k)
+
+
+def test_armenian_punctuation():
+    """i18n.md: an Armenian abbreviation ends with `․` (U+2024) and a sentence with `։`, never an ASCII `.`."""
+    wrong = {k: v for k, v in STRINGS["hy"].items() if re.search(r"[\u0531-\u0587]\.", v)}
+    assert not wrong, wrong

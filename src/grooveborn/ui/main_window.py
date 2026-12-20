@@ -175,6 +175,8 @@ class MainWindow(QMainWindow):
             self.restoreState(state)
 
         self._startup(open_path)
+        # Keys go to the arrangement, not the first field in the tab order (the tempo box would take Space).
+        self.arrangement.setFocus()
         QTimer.singleShot(0, self.start_audio)
 
     # ---- actions & menus -----------------------------------------------------------------

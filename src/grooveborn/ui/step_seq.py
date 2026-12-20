@@ -187,7 +187,9 @@ class StepSeqPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        lay.addLayout(bar)
+        top = QWidget()  # its own widget, like the piano roll's: a nested layout would inherit spacing 0
+        top.setLayout(bar)
+        lay.addWidget(top)
         lay.addWidget(self.scroll, 1)
         lay.addWidget(self.empty, 1)
         ctx.changed.connect(lambda _s: self.refresh())

@@ -19,7 +19,9 @@ registration. Read `.claude/rules/packaging.md` first.
    (`Get-AppxPackage *Grooveborn* | Remove-AppxPackage`).
 5. **Texts.** "What's new" from the CHANGELOG entry in en-us, ru-ru and hy-am (update the
    `What's new` lines in `store/listing.md`, `translator` subagent). New features → update the
-   listing's feature list and, for UI changes, the screenshots in `store/screenshots/` (`run-app`).
+   listing's feature list. For UI changes, render the screenshots again in all three languages:
+   `uv run python .claude/skills/run-app/snap.py --store --out store/screenshots` (`run-app`), look at
+   all twelve, and upload each `store/screenshots/<lang>/` set with its own listing language.
 6. **Submit.** Upload the `.msix` as a new submission of the existing Grooveborn product, paste the
    texts, keep the capability notes (`runFullTrust`: desktop app; `microphone`: recording only) and the
    privacy policy URL. Do it yourself in Partner Center with the browser tools (Claude in Chrome, where

@@ -6,6 +6,9 @@
 `microphone` (used only when the user records audio; nothing leaves the device).
 **Privacy policy URL:** https://grooveborn.cholakhyanerik.workers.dev/privacy/ (English; the page links the
 Armenian `/hy/privacy/` and Russian `/ru/privacy/` versions; source `web/public/`, `.claude/rules/web.md`).
+**Screenshots (1920×1080, one set per listing language):** `store/screenshots/en/` (en-us), `ru/` (ru-ru),
+`hy/` (hy-am), each `01-arrangement`, `02-step-sequencer`, `03-mixer`, `04-instrument-effects`. Rendered by
+`snap.py --store` (`run-app` skill) from the demo project; render again after a visible UI change.
 
 ---
 

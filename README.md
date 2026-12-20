@@ -9,7 +9,7 @@ UI in Հայերեն · Русский · English</p>
 - Mix with effects, sends and automation, use your VST3/CLAP plug-ins, export your song.
 - Released through the **Microsoft Store** first; macOS and Linux run from source.
 
-![Grooveborn](store/screenshots/01-arrangement.png)
+![Grooveborn](store/screenshots/en/01-arrangement.png)
 
 ## Features
 

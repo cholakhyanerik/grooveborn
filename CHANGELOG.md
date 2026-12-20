@@ -4,6 +4,35 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.4] - 2026-12-20
+
+### Added
+- Microsoft Store screenshots in Armenian and Russian, next to new English ones: the arrangement, step sequencer,
+  mixer and instrument panel of the demo song, each set in its listing's language. (GB-5)
+
+### Fixed
+- Right after Grooveborn starts, Space plays the song and the computer-keyboard piano plays notes. Before, the
+  tempo box had the keyboard focus, so Space and the piano keys went into it until you clicked somewhere else.
+  (GB-5)
+- A long track name no longer runs into the track type in the arrangement, and a plug-in track no longer prints
+  the plug-in's long name over the track name: both are shortened with "…" to share the row. (GB-5)
+- The piano roll's velocity lane heading is no longer cut off in Armenian ("Ուժգն․"). (GB-5)
+- In the step sequencer, "Length" no longer touches its box. (GB-5)
+- Armenian abbreviations in the app end with the Armenian period (․) instead of a Latin full stop, as Armenian
+  typography requires ("Անջ․", "Ռեզոն․", "Արագ․" and 17 more). (GB-5)
+- After a change that rebuilds the instrument panel (adding an effect, switching tracks) while one of its
+  buttons had the keyboard focus, the focus no longer jumps into the tempo box, where Space and the piano
+  keys would type. The mixer keeps the focus out of the tempo box too, and it no longer keeps replaced
+  channel strips drawn behind the new ones until the next screen update. (GB-5)
+
+### Developer
+- `snap.py --store` renders the Store pictures at 1920×1080 into `store/screenshots/<lang>/`. `snap.py` no
+  longer opens the sound card (it used to show the device's name in the status bar) or writes to `%APPDATA%`,
+  and it draws symbols next to Armenian text the way Windows does. (GB-5)
+- The UI tests no longer open the sound card or write to `%APPDATA%`. New tests cover the start-up focus, the
+  header labels, the velocity heading, step sequencer spacing, panel rebuilds and Armenian punctuation.
+  (GB-5)
+
 ## [0.1.3] - 2026-12-20
 
 ### Security
@@ -88,6 +117,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.4]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.0...v0.1.1

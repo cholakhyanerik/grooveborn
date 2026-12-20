@@ -26,7 +26,7 @@ from grooveborn.i18n import tr
 from grooveborn.ui import theme
 from grooveborn.ui.mixer import effect_menu
 from grooveborn.ui.plugins_ui import plugin_error_text
-from grooveborn.ui.widgets import Knob, bind_value, plain_label, plain_tip
+from grooveborn.ui.widgets import Knob, bind_value, clear_layout, plain_label, plain_tip
 
 SYNTH_GROUPS = (
     ("grp.osc", ("osc1_wave", "osc2_wave", "osc2_semi", "osc2_fine", "osc_mix")),
@@ -87,13 +87,7 @@ class DevicePanel(QWidget):
                     k.setValue(v)
 
     def _clear(self) -> None:
-        while self.row.count():
-            it = self.row.takeAt(0)
-            w = it.widget()
-            if w:
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+        clear_layout(self, self.row)
         self.knobs.clear()
 
     def rebuild(self) -> None:

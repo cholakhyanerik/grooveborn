@@ -25,21 +25,57 @@ def window(tmp_path_factory):
     from grooveborn.audio.engine import Engine
     from grooveborn.audio.samples import SampleStore
     from grooveborn.core.document import Document
-    from grooveborn.ui import theme
+    from grooveborn.ui import main_window, theme
     from grooveborn.ui.context import Context
     from grooveborn.ui.main_window import MainWindow
 
+    appdata = tmp_path_factory.mktemp("appdata")
+
+    def app_dir(*parts):
+        d = appdata.joinpath(*parts)
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
     theme.apply(app)
-    store = SampleStore(48000)
-    ctx = Context(Document(), Engine(store, 48000, 512), store, QSettings(QSettings.Format.IniFormat,
-                                                                             QSettings.Scope.UserScope, "t", "t"))
-    w = MainWindow(ctx)
-    w.resize(1400, 900)
-    w.show()
-    app.processEvents()
-    yield w, app
-    w.doc.dirty = False
-    w.close()
+    with pytest.MonkeyPatch.context() as mp:
+        # Offline (tests.md): the window never opens the sound card or writes to the user's app-data folder.
+        mp.setattr(main_window, "app_dir", app_dir)
+        mp.setattr(MainWindow, "start_audio", lambda self: None)
+        store = SampleStore(48000)
+        ctx = Context(Document(), Engine(store, 48000, 512), store, QSettings(QSettings.Format.IniFormat,
+                                                                                 QSettings.Scope.UserScope, "t", "t"))
+        w = MainWindow(ctx)
+        w.resize(1400, 900)
+        w.show()
+        app.processEvents()
+        yield w, app
+        w.doc.dirty = False
+        w.close()
+        ctx.engine.shutdown()
+
+
+def test_keys_go_to_the_arrangement_at_start(window):
+    """Space right after launch plays the demo: the tempo box used to have the focus and took the key.
+
+    Keep it the first test that uses `window` (pytest runs a file in order): it checks the start-up state."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    w, app = window
+    assert app.focusWidget() is w.arrangement
+    QTest.keyClick(w.arrangement, Qt.Key.Key_Space)
+    assert w.engine.playing
+    w.stop()
+
+
+def test_the_window_stays_offline(window):
+    """It used to open the real sound card and write plugins.json to %APPDATA%\\GroovebornTest."""
+    from PySide6.QtCore import QStandardPaths
+
+    w, _app = window
+    assert w.engine.stream is None
+    real = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    assert not Path(w.ctx.plugins.cache_file).is_relative_to(Path(real))  # paths, not strings: Qt writes "/"
 
 
 def test_window_builds_with_demo(window):
@@ -260,6 +296,99 @@ def test_browser_tabs_fit_in_every_language(window, lang):
         browser.close()
     finally:
         i18n.set_language("en")
+
+
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_velocity_heading_fits_its_column(window, lang):
+    """The Armenian heading of the piano roll's velocity lane was cut off (and is now elided if it ever is)."""
+    from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF
+
+    from grooveborn import i18n
+    from grooveborn.ui.piano_roll import KEYS_W
+
+    if "Segoe UI" not in QFontDatabase.families():
+        pytest.skip("the column is measured with the Windows UI font")
+    _w, app = window
+    f = QFont(app.font())
+    f.setPointSizeF(7.5)  # as _paint_velocity draws it
+    i18n.set_language(lang)
+    try:
+        assert QFontMetricsF(f).horizontalAdvance(i18n.tr("label.velocity")) <= KEYS_W - 6
+    finally:
+        i18n.set_language("en")
+
+
+def test_header_name_and_type_never_overlap(window):
+    """A long track name ran under the type label, and a plug-in's long name (the type) ran over the track name."""
+    from PySide6.QtGui import QFont, QFontMetrics
+
+    from grooveborn.ui.arrangement import HEADER_METER_W, HEADER_TEXT_X, HEADER_W, header_labels
+
+    _w, app = window
+    bold, small = QFont(app.font()), QFont(app.font())
+    bold.setPointSizeF(9.5)
+    bold.setBold(True)
+    small.setPointSizeF(7.5)
+    name_fm, kind_fm = QFontMetrics(bold), QFontMetrics(small)
+    assert header_labels("Drums", "Synth", name_fm, kind_fm) == ("Drums", "Synth")
+    for name, kind in (("Lead synth with a very long name", "Synth"), ("Lead", "Very Long Plug-in Name Pro X"),
+                       ("Lead synth with a very long name", "Very Long Plug-in Name Pro X")):
+        n, k = header_labels(name, kind, name_fm, kind_fm)
+        used = name_fm.horizontalAdvance(n) + 8 + kind_fm.horizontalAdvance(k)
+        assert used <= HEADER_W - HEADER_TEXT_X - HEADER_METER_W, (n, k)
+
+
+def test_step_sequencer_header_is_spaced(window):
+    """Its header row inherited spacing 0 from the panel, so "Length" touched its box (the piano roll's didn't)."""
+    from PySide6.QtWidgets import QLabel
+
+    from grooveborn.i18n import tr
+
+    w, app = window
+    w.tabs.setCurrentWidget(w.steps)
+    drums = next(t for t in w.doc.project.tracks if t.instrument and t.instrument.kind == "drums" and t.clips)
+    w.ctx.open_for_edit(drums.clips[0].id)
+    app.processEvents()
+    label = next(lb for lb in w.steps.findChildren(QLabel) if lb.text() == tr("label.length"))
+    assert w.steps.bars.x() - label.geometry().right() > 2
+
+
+@pytest.mark.parametrize("panel", ["mixer", "devices"])
+def test_rebuilding_a_panel_keeps_the_focus_out_of_the_tempo_box(window, panel):
+    """Hiding a focused strip or device passed the focus down the tab chain to the tempo box: Space typed into it."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QAbstractSpinBox, QLineEdit, QPushButton
+
+    w, app = window
+    w.activateWindow()  # earlier tests show other top-level widgets
+    assert QTest.qWaitForWindowActive(w)
+    view = getattr(w, panel)
+    w.tabs.setCurrentWidget(view)
+    app.processEvents()
+    button = next(b for b in view.findChildren(QPushButton) if b.isVisible())
+    button.setFocus()
+    app.processEvents()
+    assert app.focusWidget() is button
+    view.rebuild()
+    app.processEvents()
+    assert not isinstance(app.focusWidget(), (QLineEdit, QAbstractSpinBox)), app.focusWidget()
+    QTest.keyClick(app.focusWidget() or w, Qt.Key.Key_Space)
+    assert w.engine.playing
+    w.stop()
+
+
+def test_mixer_rebuild_leaves_no_old_strips_behind(window):
+    """Replaced strips stayed drawn behind the new ones (a white outline) until the event loop deleted them."""
+    from grooveborn.ui.mixer import Strip
+
+    w, app = window
+    w.tabs.setCurrentWidget(w.mixer)
+    w.mixer.rebuild()
+    app.processEvents()
+    strips = w.mixer.findChildren(Strip)
+    assert len(strips) == len(w.mixer.strips)
+    assert all(s.isVisible() for s in strips)
 
 
 def test_browser_tabs_fit_in_the_main_window(window):

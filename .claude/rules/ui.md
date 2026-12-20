@@ -39,6 +39,19 @@ paths:
   another computer (rule 9). `test_names_from_a_file_are_never_read_as_html` checks the whole window.
 - Colours from files go into stylesheets only as `QColor(c).name()`, after `core.model.safe_color()`.
 
+## Layout and painting pitfalls
+- A layout added with `addLayout()` inherits its parent's spacing, often 0: a header row of labels and
+  fields gets its own `QWidget` (piano roll, step sequencer), or its controls touch.
+- Emptying a panel's row before filling it again: `widgets.clear_layout(panel, row)` (devices, mixer). It
+  moves the focus to the panel first (hiding a focused child sends the focus down the tab chain to the
+  tempo box), then hides and unparents each widget: `deleteLater()` alone leaves it drawn until the event
+  loop deletes it.
+- Text that shares a row with other text is elided against what is left, not a fixed width: track headers
+  use `arrangement.header_labels()` (the type, which is a plug-in's own name for a plug-in track, gets at
+  most 45 %). Painted labels in fixed columns are elided too (the piano roll's velocity heading).
+- Keyboard focus starts in the arrangement (`MainWindow.__init__`): a field focused at start takes Space
+  and the computer-keyboard piano keys.
+
 ## Tests
 - `tests/test_ui.py` runs headless (`QT_QPA_PLATFORM=offscreen`) with its own `QSettings` path; add a
   smoke test for every new window, dialog or panel.

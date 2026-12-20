@@ -236,7 +236,8 @@ class PianoRollView(QAbstractScrollArea):
         f = p.font()
         f.setPointSizeF(7.5)
         p.setFont(f)
-        p.drawText(QRectF(4, a.top() + 2, KEYS_W - 6, 14), tr("label.velocity"))
+        label = p.fontMetrics().elidedText(tr("label.velocity"), Qt.TextElideMode.ElideRight, KEYS_W - 6)
+        p.drawText(QRectF(4, a.top() + 2, KEYS_W - 6, 14), label)
         p.setClipRect(a.toRect())
         for n in pat.notes:
             x = self.bx(n.start)

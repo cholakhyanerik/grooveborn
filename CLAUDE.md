@@ -54,6 +54,7 @@ uv add <pkg> · uv add --dev <pkg> · uv remove <pkg>       # never hand-edit de
 uv tree --outdated --depth 1 --all-groups · uv audit --preview-features audit-command
 uv version --bump patch|minor             # then the same __version__ in src/grooveborn/__init__.py
 uv run python .claude/skills/run-app/snap.py --out <dir>  # headless screenshots in hy/ru/en
+uv run python .claude/skills/run-app/snap.py --store --out store/screenshots  # the Store pictures, 1920x1080
 uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
 npm ci --ignore-scripts --prefix web && node web/node_modules/wrangler/bin/wrangler.js deploy -c web/wrangler.json  # the site
 uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean                 # app folder / .app
