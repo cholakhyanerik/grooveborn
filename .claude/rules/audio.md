@@ -117,7 +117,7 @@ paths:
 - The time of a block must not grow. `uv run pytest tests/test_block_time.py` renders the demo's busiest bars and prints
   the mean in ms, its share of the block budget, the heaviest block (the fastest of its three passes, so a stall doesn't
   show), and the mean in yardsticks: a fixed piece of numpy/scipy work, timed between the blocks. Compare the means.
-- Milliseconds compare only on the same quiet computer. Yardsticks hold within about 15 % on a busy one and in CI's
+- Milliseconds compare only on the same quiet computer. Yardsticks hold within about 20 % on a busy one and in CI's
   logs, but a new numpy, scipy or Python can move them: then find the new usual value, and the limit with it.
 - It fails from `MAX_YARDSTICKS` on: a slow loop over the samples in one effect is enough (7.6 and more in those tried),
   a cheap one is not, so compare the means. Raise the limit only for a feature that is worth it, with the numbers in the

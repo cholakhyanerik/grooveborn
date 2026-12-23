@@ -15,7 +15,7 @@ from grooveborn.core.presets import build_demo
 
 SR, BLOCK = 48000, 512  # what the app starts with
 BUDGET_MS = BLOCK / SR * 1000  # a block that takes longer is a gap in the sound
-MAX_YARDSTICKS = 7.0  # for a block, on average: 4.7 to 5.4 on every system, from 7.6 with a slow loop in one effect
+MAX_YARDSTICKS = 7.0  # for a block, on average: 4.7 to 5.5 on every system, from 7.6 with a slow loop in one effect
 PASSES = 3
 
 
