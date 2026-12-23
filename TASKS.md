@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-32
+**Next free id:** GB-33
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -66,6 +66,14 @@ Rule 3 says block time must not get worse, but nothing measures it yet.
 - [ ] a test renders the demo offline for N blocks and checks the mean block time against a generous share
       of the block budget (stable on CI); prints mean and worst
 - [ ] `audio.md` and `perf-auditor` point to it
+
+### GB-32 · Mixer: an edit builds only the strips it changed
+`perf` · `P2` · `S` · PERF · depends on: —
+Adding, moving, duplicating or undoing a track builds every mixer strip anew, even while the mixer isn't shown: 0.2 s with
+16 tracks, 0.5 s with 50, 1 s with 100, most of it spent on those strips.
+- [ ] `MixerPanel.rebuild()` keeps the strips whose track, effects and buses didn't change, puts them in the new order and
+      builds only the others; the focus still never lands in the tempo box (`clear_layout`)
+- [ ] a test counts the strips built by add, move, duplicate, delete and undo; times before and after in the CHANGELOG
 
 ### GB-9 · Count-in before recording
 `feature` · `P1` · `S` · REC · depends on: —

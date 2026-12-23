@@ -4,6 +4,11 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.7] - 2026-12-23
+
+### Developer
+- The screenshot tool (`snap.py`) no longer leaves a folder behind in the system's temp folder after every run.
+
 ## [0.1.6] - 2026-12-23
 
 ### Security
@@ -220,6 +225,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.7]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.3...v0.1.4

@@ -25,4 +25,5 @@ paths:
   save and open again. Add new keys and kinds to `full_project()`, not a test per value.
 - Repo rules are tests too: `test_i18n.py` (three languages), `test_packaging.py` (versions),
   `test_claude_md.py` (CLAUDE.md size and rules files), `test_claude_hooks.py` (the guard hook),
-  `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking).
+  `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking),
+  `test_snap.py` (the screenshot tool leaves nothing behind).

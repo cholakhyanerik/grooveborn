@@ -85,6 +85,7 @@ def main() -> int:
                 raise SystemExit("snap.py opened an audio device: it must never do that")
             win.doc.dirty = False
             win.close()
+            win.ctx.settings.sync()  # written later, they would bring the removed folder back
             win.engine.shutdown()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
