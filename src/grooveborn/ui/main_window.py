@@ -55,7 +55,7 @@ from grooveborn.ui.piano_roll import PianoRollPanel
 from grooveborn.ui.plugins_ui import PluginEditor, ScanWorker, fill_plugin_menu, report_plugin_error
 from grooveborn.ui.step_seq import StepSeqPanel
 from grooveborn.ui.transport import TransportBar
-from grooveborn.ui.widgets import app_icon, icon, plain_label, plain_tip, show_message
+from grooveborn.ui.widgets import app_icon, icon, no_mnemonic, plain_label, plain_tip, show_message
 
 LOWER_KEYS = "ZSXDCVGBHNJM,L.;/"
 UPPER_KEYS = "Q2W3ER5T6Y7UI9O0P"
@@ -199,7 +199,6 @@ class MainWindow(QMainWindow):
         ctx.changed.connect(self._on_changed)
         ctx.status.connect(self.message)
         ctx.automationRequested.connect(lambda tid, tgt: self.arrangement.show_lane(tid, tgt, True))
-        QApplication.instance().installEventFilter(self)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
@@ -310,6 +309,7 @@ class MainWindow(QMainWindow):
                   "split", "quantize"):
             m.addAction(A[k]) if k else m.addSeparator()
         m.aboutToShow.connect(self._update_undo_texts)
+        m.aboutToHide.connect(self._enable_undo)
 
         m = mb.addMenu(tr("menu.track"))
         m.addAction(tr("menu.add_synth"), lambda: self.add_instrument_track("synth", ""), "Ctrl+T")
@@ -376,11 +376,16 @@ class MainWindow(QMainWindow):
         self.settings.setValue("view/follow", on)
 
     def _update_undo_texts(self) -> None:
-        lu, lr = self.doc.undo_label(), self.doc.redo_label()
-        self.actions_["undo"].setText(tr("menu.undo") + (f": {lu}" if lu else ""))
-        self.actions_["redo"].setText(tr("menu.redo") + (f": {lr}" if lr else ""))
+        undo, redo = tr(self.doc.undo_label()), tr(self.doc.redo_label())
+        self.actions_["undo"].setText(tr("menu.undo_what", what=undo) if undo else tr("menu.undo"))
+        self.actions_["redo"].setText(tr("menu.redo_what", what=redo) if redo else tr("menu.redo"))
         self.actions_["undo"].setEnabled(self.doc.can_undo())
         self.actions_["redo"].setEnabled(self.doc.can_redo())
+
+    def _enable_undo(self) -> None:
+        """Only the open menu shows them grey: Ctrl+Z would stay dead after the next edit, until it is opened again."""
+        self.actions_["undo"].setEnabled(True)
+        self.actions_["redo"].setEnabled(True)
 
     def _editor(self, method: str) -> None:
         w = QApplication.focusWidget()
@@ -607,7 +612,23 @@ class MainWindow(QMainWindow):
             self.engine.note(tid, False, d1)
 
     # ---- periodic UI update -----------------------------------------------------------------------
+    def _let_go(self) -> None:
+        """End a drag whose release went elsewhere: to a dialog (F1, Ctrl+S), a menu, another program. Its edit would stay
+        open, and nothing that is done after it would be shown, played or undone; or the view would go on dragging
+        without a button."""
+        if self.doc.in_transaction:
+            self.doc.commit("all")
+        for view in (self.arrangement, self.piano.view, self.steps.grid):
+            view.let_go()
+
+    def changeEvent(self, e) -> None:
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
+            self._let_go()  # a dialog of the system never tells Qt about the release
+
     def _tick(self) -> None:
+        if QApplication.mouseButtons() == Qt.MouseButton.NoButton:
+            self._let_go()  # a menu took it: the window stays active
         eng = self.engine
         levels = eng.meters()
         self.transport.tick(levels.get("master"))
@@ -694,7 +715,10 @@ class MainWindow(QMainWindow):
 
     def set_piano(self, on: bool) -> None:
         self.piano_on = on
-        if not on:
+        if on:  # and only then: every event of every widget goes through it, which made all of the window a third slower
+            QApplication.instance().installEventFilter(self)
+        else:
+            QApplication.instance().removeEventFilter(self)
             self._release_held()
         self.message(tr("msg.keyboard_on") if on else tr("msg.keyboard_off"))
 
@@ -870,11 +894,11 @@ class MainWindow(QMainWindow):
             w.undo()
             return
         label = self.doc.undo()
-        self.message(tr("msg.undone", what=label) if label else tr("msg.nothing_undo"))
+        self.message(tr("msg.undone", what=tr(label)) if label else tr("msg.nothing_undo"))
 
     def redo(self) -> None:
         label = self.doc.redo()
-        self.message(tr("msg.redone", what=label) if label else tr("msg.nothing_redo"))
+        self.message(tr("msg.redone", what=tr(label)) if label else tr("msg.nothing_redo"))
 
     # ---- files ------------------------------------------------------------------------------------------
     def _switch_to(self, project: Project, path: str | None = None) -> None:
@@ -1045,7 +1069,8 @@ class MainWindow(QMainWindow):
         rec = [rec] if isinstance(rec, str) else rec
         for r in rec:
             if Path(r).is_file():
-                self.recent_menu.addAction(Path(r).name, lambda r=r: self._open_recent(r)).setToolTip(plain_tip(r))
+                act = self.recent_menu.addAction(no_mnemonic(Path(r).name), lambda r=r: self._open_recent(r))
+                act.setToolTip(plain_tip(r))
         if self.recent_menu.isEmpty():
             self.recent_menu.addAction(tr("label.empty")).setEnabled(False)
 

@@ -49,7 +49,7 @@ uv is mandatory: never pip, poetry, conda, `venv` or `requirements.txt` (the gua
 ```bash
 uv sync                                   # install exactly what uv.lock says
 uv run grooveborn                         # the app
-uv run pytest                             # all tests, offline, ~20 s (UI headless)
+uv run pytest                             # all tests, offline, ~35 s (UI headless)
 uv add <pkg> · uv add --dev <pkg> · uv remove <pkg>       # never hand-edit dependency lists
 uv tree --outdated --depth 1 --all-groups · uv audit --preview-features audit-command
 uv version --bump patch|minor             # then the same __version__ in src/grooveborn/__init__.py

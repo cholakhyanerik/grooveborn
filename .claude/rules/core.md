@@ -17,6 +17,8 @@ paths:
 - Scopes: `structure` (tracks/devices), `content` (clips/notes), `params` (values), `transport`, `all`.
   Pick the narrowest scope: it decides whether the engine rebuilds or only syncs.
 - A no-op edit must not create an undo step (`test_noop_edit_not_recorded`).
+- The label of an edit is an i18n key (`"undo.add_track"`): the core has no `tr()`, the Edit menu and the status bar
+  translate it. `test_i18n.py` finds a label that isn't a key.
 - The history's states share every track and pattern an edit didn't change (`_share()`): never change a dict that came
   from it. Undo holds at most `MAX_UNDO` steps and `MAX_HISTORY_NOTES` notes; the redo list is never cut, its front is
   the newest work.

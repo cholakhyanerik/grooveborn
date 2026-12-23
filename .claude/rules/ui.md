@@ -15,6 +15,16 @@ paths:
   compared in beats before a rectangle is made.
 - Look things up once per paint, not per item: `Project.tempo_map()` and `pattern_uses()` go through the whole project.
 - Style only the widgets that change (`MixerPanel._highlight()`): a new stylesheet goes through all of their children.
+- Update widgets, don't build them anew: Qt takes 2 to 6 ms for a mixer strip. A strip lives as long as its track;
+  `Strip.show_track()` compares what it shows and changes only that. So its slots ask for `self.track` when they run: a
+  `Track` caught in a lambda is the wrong object after Undo.
+- A panel that isn't shown only notes that it is behind and catches up in `showEvent()` (`MixerPanel._behind`). It lets go
+  of the project's objects on scope `all`, or it would keep those of a closed project in memory. An empty stand-in takes
+  their place (`Strip.let_go()`): a button that is still held writes to it.
+- A row that is filled with many widgets is hidden meanwhile (`MixerPanel.rebuild()`): on the screen, each new one appears
+  with an event of its own, squeezed into a row that isn't wide enough yet.
+- No event filter in Python on the application, except while it is needed (`MainWindow.set_piano()`): every event of every
+  widget goes through it, and all of the window took a third longer.
 - Cache expensive drawing: waveform peaks come precomputed from `SampleStore`; cache `QPainterPath`s
   and pixmaps that don't change while scrolling.
 - Knob drags call `ctx.live_update("params")` (cheap `sync_params`), never a full rebuild; commit the
@@ -25,6 +35,14 @@ paths:
 - `ui/context.py` `Context` connects Document → Engine → views through the `changed(scopes)` signal.
   Views refresh only for the scopes they show.
 - Every edit goes through `Document` (`core.md`); widgets never mutate the project directly.
+- A value that two views show (bypass: mixer and devices) is refreshed in both on scope `params`.
+- Filling a widget must not look like a click: `QListWidget.itemChanged` also comes from `setSizeHint()` or `setText()`,
+  and switched effects off. Block the widget's signals while it is filled.
+- A drag holds its edit open from press to release (`doc.begin()` before its first change, or Undo doesn't know of it). A
+  dialog or menu that opens meanwhile gets the release, so `MainWindow._let_go()` ends drags when the window loses the
+  focus and at the next tick without a mouse button. Hence: only a held button may keep an edit open across events, no
+  dialog or other event loop runs inside `with doc.edit(…)`, and a view with drags has a `let_go()`.
+- During a drag, shortcuts still work: what it holds (a track, a clip) may be deleted at the next mouse move.
 - Opening a file (`MainWindow.load()`, DAWproject import) either works or changes nothing: the open project, its view and
   playhead stay, what was unpacked is removed, and `open_error_text()` says why in the user's language. Every way to
   another project goes through `_confirm_discard()` (which ends a recording first), `_halt()` and `_switch_to()`.
@@ -50,6 +68,8 @@ paths:
   only through `widgets.plain_label()`, `plain_tip()` or `show_message()`, never a bare `QLabel`, `setToolTip`
   or a static `QMessageBox` helper: Qt renders HTML-looking text, and `<img src="//host/…">` would load from
   another computer (rule 9). `test_names_from_a_file_are_never_read_as_html` checks the whole window.
+- On buttons, checkboxes and menu entries such text also passes `widgets.no_mnemonic()`: Qt takes "&" for the mark of a
+  shortcut key, so "Drums & Bass" lost it and answered to Alt+Space.
 - Names are cut to their place with `widgets.elided()` (it measures only what could fit; Qt's own `elidedText()` takes
   milliseconds for a long name) or shown in an `ElidedLabel`, which never makes the window wider.
 - Python's error text is never shown (rule 14): `tr()` says what happened, a `MemoryError` is `msg.no_memory`.
@@ -61,10 +81,19 @@ paths:
 - Qt counts pixels in 32 bits (`setRange`, widget sizes at most 16.7 million): bound what is computed from beats.
 - A layout added with `addLayout()` inherits its parent's spacing, often 0: a header row of labels and
   fields gets its own `QWidget` (piano roll, step sequencer), or its controls touch.
-- Emptying a panel's row before filling it again: `widgets.clear_layout(panel, row)` (devices, mixer). It
-  moves the focus to the panel first (hiding a focused child sends the focus down the tab chain to the
-  tempo box), then hides and unparents each widget: `deleteLater()` alone leaves it drawn until the event
-  loop deletes it.
+- Taking widgets out of a panel: `widgets.discard(panel, widgets)`, or `clear_layout(panel, row)` for a whole row. It
+  moves the focus to the panel if one of them has it (hiding a focused child sends the focus down the tab chain to the
+  tempo box; `take_focus()`), then hides each widget: `deleteLater()` alone leaves it drawn until the event loop deletes
+  it. It keeps its parent: without it, Qt styles all of its children anew. But the panel has to forget that it had the
+  focus last (`clearFocus()`), or gives it back when it is shown again. Ask the window for its focus
+  (`window().focusWidget()`): `QApplication.focusWidget()` is None while a dialog is open, and just after it closed.
+- Widgets that stay while others come: Qt puts a new one last in the tab order and leaves a moved one where it was
+  (`MixerPanel._order_tab_key()`).
+- Rows of a `QListWidget` are as wide as the widest text. With a size hint of 1 pixel they get the list's width and end
+  in "…" (`Strip._show_effects()`).
+- Context menus: `widgets.context_menu(parent)`, never `QMenu(parent)`: that one stays in memory with its parent. One
+  that is never opened needs a `deleteLater()`.
+- A disabled `QAction` has no shortcut: grey entries only while their menu is open (`MainWindow._enable_undo()`).
 - Text that shares a row with other text is elided against what is left, not a fixed width: track headers
   use `arrangement.header_labels()` (the type, which is a plug-in's own name for a plug-in track, gets at
   most 45 %). Painted labels in fixed columns are elided too (the piano roll's velocity heading).

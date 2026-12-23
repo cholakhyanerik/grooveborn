@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QMenu, QWidget
 from grooveborn.audio.plugins.base import PluginInfo, window_api
 from grooveborn.audio.plugins.host import NOT_SCANNED, plugin_device
 from grooveborn.i18n import tr
+from grooveborn.ui.widgets import no_mnemonic
 
 
 class ScanWorker(QThread):
@@ -41,9 +42,9 @@ def fill_plugin_menu(m: QMenu, registry, instruments: bool, on_pick) -> None:
         vendors.setdefault(i.vendor or "—", []).append(i)
     flat = len(infos) <= 14
     for vendor in sorted(vendors, key=str.lower):
-        sub = m if flat else m.addMenu(vendor)
+        sub = m if flat else m.addMenu(no_mnemonic(vendor))
         for info in vendors[vendor]:
-            sub.addAction(f"{info.name}  ({info.format.upper()})", lambda i=info: on_pick(i))
+            sub.addAction(no_mnemonic(f"{info.name}  ({info.format.upper()})"), lambda i=info: on_pick(i))
 
 
 def add_plugin_effect(ctx, track_id: str, info: PluginInfo) -> None:

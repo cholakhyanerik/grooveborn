@@ -4,6 +4,47 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.9] - 2026-12-24
+
+### Fixed
+Speed
+- A song with many tracks no longer freezes for a moment at every edit. Adding, moving, duplicating, renaming or deleting a
+  track, adding an effect and Undo built the whole mixer anew, even while it wasn't shown. With 100 tracks that took
+  0.8 s, or 0.9 s with the mixer on the screen; now it takes 0.02 s and 0.03 s. With 16 tracks it took 0.15 s. (GB-32)
+- Big songs open faster: 0.02 s instead of 0.6 s for one with 100 tracks. The mixer is filled when you first look at it,
+  once, which takes 0.26 s. (GB-32)
+- Selecting a track takes 12 ms instead of 31, and the whole window got quicker: every event took a detour through the
+  computer-keyboard piano, even while that was off. (GB-32)
+
+Mixer
+- An effect that you switch off in the mixer is shown as off in the devices panel, too, and the other way round. (GB-32)
+- Long track names show their beginning and end in "…"; the mixer showed only their middle. The tooltip has the whole name.
+  (GB-32)
+- Both effects of a strip can be seen: one with a long name brought a scroll bar that covered the second. (GB-32)
+- The Armenian word for pan is no longer cut off. (GB-32)
+- The groove of the fader and its meter can be seen in the strip of the selected track, too. (GB-32)
+
+Editing
+- Names with "&" are shown as they are: tracks in the mixer, plug-ins and their parameters in menus, recent files. "Drums &
+  Bass" lost its "&", and Alt+Space clicked it. (GB-32)
+- A dialog or menu that opens while you hold the mouse button (F1, Ctrl+S) no longer blocks the song. Nothing that you did
+  after it was shown, played or undone until you opened another project. Piano keys no longer go on sounding, and the loop
+  no longer follows the mouse without a button. (GB-32)
+- Ctrl+Z and Ctrl+Y work after you looked into the Edit menu while there was nothing to undo. They did nothing until you
+  opened the menu again. (GB-32)
+- Dragging the loop on the ruler can be undone, and closing the song asks to save it. (GB-32)
+- Space plays right after a new song or another one opens. When a button of the mixer or the devices had been clicked
+  last, it typed into the tempo box. (GB-32)
+- Deleting a track, a clip or a note with a shortcut while you drag it no longer shows an error. (GB-32)
+- The Edit menu and the status bar name every step of Undo and Redo in your language; "Add track" and others were always
+  English. (GB-32)
+- Menus of the right mouse button no longer stay in memory after they close. (GB-32)
+
+### Developer
+- `tests/test_mixer.py` makes 180 random edits and compares the mixer after each of them with a new one and with the
+  project. The other mixer tests count the strips that an edit builds. (GB-32)
+- `tests/conftest.py` sets up Qt without a screen for all tests. (GB-32)
+
 ## [0.1.8] - 2026-12-23
 
 ### Fixed
@@ -254,6 +295,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.9]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.5...v0.1.6

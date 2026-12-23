@@ -34,7 +34,7 @@ from grooveborn.core.tempo import MAX_BPM, MIN_BPM, TempoMap
 from grooveborn.core.timeline import clip_notes, loops, snap, snap_floor
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
-from grooveborn.ui.widgets import elided, plain_tip
+from grooveborn.ui.widgets import context_menu, elided, no_mnemonic, plain_tip
 
 HEADER_W = 214
 RULER_H = 26
@@ -240,6 +240,12 @@ class ArrangementView(QAbstractScrollArea):
         else:
             self.viewport().update()
 
+    def let_go(self) -> None:
+        """End a drag without a release. Files that are dragged in from outside never had a button here."""
+        if self._drag is not None and self._drag["mode"] != "drop":
+            self._drag = None
+            self.viewport().update()
+
     def update_playhead(self, beat: float, follow: bool) -> None:
         if follow:
             x = self.bx(beat)
@@ -434,7 +440,7 @@ class ArrangementView(QAbstractScrollArea):
         self.ctx.live_update("transport")
 
     def _tempo_menu(self, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         proj = self.project
         clear = m.addAction(tr("menu.tempo_clear"))
         clear.setEnabled(bool(proj.tempo_points))
@@ -877,6 +883,8 @@ class ArrangementView(QAbstractScrollArea):
             if abs(pos.x() - d["x0"]) > 4:
                 a, b = sorted((d["b0"], beat))
                 if b - a >= (self.ctx.snap or 0.25):
+                    if not self.ctx.doc.in_transaction:  # before the change, or Undo doesn't know of it
+                        self.ctx.doc.begin(tr("undo.loop"))
                     proj.loop_start, proj.loop_end, proj.loop_enabled = a, b, True
                     self.ctx.live_update("transport")
             return
@@ -899,10 +907,9 @@ class ArrangementView(QAbstractScrollArea):
             self._tempo_drag(pos)
             return
         if mode == "reorder":
-            r = self.row_at(pos.y())
-            if r is not None and r.track.id != d["track"]:
+            r, t = self.row_at(pos.y()), proj.track(d["track"])  # which a shortcut may have deleted meanwhile
+            if r is not None and t is not None and r.track is not t:
                 tracks = proj.tracks
-                t = proj.track(d["track"])
                 tracks.remove(t)
                 tracks.insert(tracks.index(r.track) + (1 if pos.y() > self.ry(r) + r.h / 2 else 0), t)
                 self.ctx.live_update("structure")
@@ -945,10 +952,8 @@ class ArrangementView(QAbstractScrollArea):
                 return
             d["moved"] = True
             if d["copy"] and not d["copied"]:
-                for cid in list(d["origs"]):
-                    t, cl = proj.find_clip(cid)
-                    dup = self._copy_clip(cl)
-                    t.clips.append(dup)
+                for t, cl in [f for cid in d["origs"] if (f := proj.find_clip(cid))]:  # those that weren't deleted
+                    t.clips.append(self._copy_clip(cl))
                 d["copied"] = True
             delta = self.xb(pos.x()) - d["b0"]
             prim_track_idx, prim_start = d["origs"].get(d["primary"], (0, 0.0))
@@ -958,7 +963,8 @@ class ArrangementView(QAbstractScrollArea):
             delta = max(delta, -min_start)
             row = self.row_at(pos.y())
             tracks = proj.tracks
-            dt = (tracks.index(row.track) - d["t0"]) if row is not None and row.lane is None else 0
+            there = row is not None and row.lane is None and row.track in tracks  # a shortcut may have deleted it
+            dt = tracks.index(row.track) - d["t0"] if there else 0
             for cid, (ti, s0) in d["origs"].items():
                 f = proj.find_clip(cid)
                 if not f:
@@ -969,7 +975,7 @@ class ArrangementView(QAbstractScrollArea):
                 target = tracks[target_i]
                 want = INSTRUMENT if isinstance(cl, MidiClip) else AUDIO
                 if target.kind != want:
-                    target = tracks[ti] if tracks[ti].kind == want else cur_t
+                    target = tracks[ti] if ti < len(tracks) and tracks[ti].kind == want else cur_t
                 if target is not cur_t:
                     cur_t.clips.remove(cl)
                     target.clips.append(cl)
@@ -992,8 +998,8 @@ class ArrangementView(QAbstractScrollArea):
             if self.ctx.doc.in_transaction:
                 self.ctx.doc.commit("transport", "content")
         elif mode == "ruler":
-            self.ctx.doc.begin(tr("undo.loop"))
-            self.ctx.doc.commit("transport")
+            if self.ctx.doc.in_transaction:
+                self.ctx.doc.commit("transport")
         elif mode == "reorder":
             if self.ctx.doc.in_transaction:
                 self.ctx.doc.commit("structure")
@@ -1139,7 +1145,7 @@ class ArrangementView(QAbstractScrollArea):
 
     # ---- menus ------------------------------------------------------------------------------------
     def _ruler_menu(self, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         proj = self.project
         act = m.addAction(tr("menu.loop_on"))
         act.setCheckable(True)
@@ -1163,7 +1169,7 @@ class ArrangementView(QAbstractScrollArea):
                 proj.loop_enabled = True
 
     def _clip_menu(self, row: Row, c, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         doc = self.ctx.doc
         ids = set(self.ctx.selected_clips) or {c.id}
         if isinstance(c, MidiClip):
@@ -1195,7 +1201,7 @@ class ArrangementView(QAbstractScrollArea):
         m.exec(gpos)
 
     def _empty_menu(self, row: Row, beat: float, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         t = row.track
         if t.kind == INSTRUMENT:
             bpb = self.project.beats_per_bar()
@@ -1203,11 +1209,13 @@ class ArrangementView(QAbstractScrollArea):
                         lambda: self.ctx.doc.add_midi_clip(t.id, snap_floor(beat, bpb), bpb))
         if self.ctx.clipboard:
             m.addAction(tr("menu.paste") + "\tCtrl+V", lambda: self.paste(snap_floor(beat, self.ctx.snap or 1.0)))
-        if not m.isEmpty():
+        if m.isEmpty():
+            m.deleteLater()
+        else:
             m.exec(gpos)
 
     def _track_menu(self, t: Track, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         doc = self.ctx.doc
         m.addAction(tr("menu.rename"), lambda: self.rename_track(t))
         m.addAction(tr("menu.color"), lambda: self._color(t))
@@ -1219,7 +1227,7 @@ class ArrangementView(QAbstractScrollArea):
         m.exec(gpos)
 
     def _automation_menu(self, t: Track, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         self._fill_automation_menu(m, t)
         m.exec(gpos)
 
@@ -1234,7 +1242,7 @@ class ArrangementView(QAbstractScrollArea):
                 targets.append((tr(spec.label), sub))
         for item in targets:
             if isinstance(item[1], list):
-                sm = m.addMenu(item[0])
+                sm = m.addMenu(no_mnemonic(item[0]))
                 for tgt, name in item[1]:
                     self._automation_action(sm, t, tgt, name)
             else:
@@ -1242,7 +1250,7 @@ class ArrangementView(QAbstractScrollArea):
 
     def _automation_action(self, m: QMenu, t: Track, target: str, name: str) -> None:
         lane = next((a for a in t.automation if a.target == target), None)
-        act = m.addAction(name)
+        act = m.addAction(no_mnemonic(name))
         act.setCheckable(True)
         act.setChecked(bool(lane and lane.visible))
         act.triggered.connect(lambda checked, tgt=target: self.show_lane(t.id, tgt, checked))

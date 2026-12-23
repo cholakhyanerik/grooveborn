@@ -138,6 +138,7 @@ class Document:
         return bool(self._redo)
 
     def undo_label(self) -> str:
+        """What Undo takes back: a key for `tr()`, or text that the UI has translated already."""
         return self._undo[-1][0] if self._undo else ""
 
     def redo_label(self) -> str:
@@ -201,7 +202,7 @@ class Document:
             base = name or "Audio"
         else:
             base = name or "Bus"
-        with self.edit("Add track", "structure"):
+        with self.edit("undo.add_track", "structure"):
             t = Track(new_id(), self._unique_name(base), kind, p.next_color())
             if kind == INSTRUMENT:
                 t.instrument = make_device(instrument)
@@ -213,7 +214,7 @@ class Document:
 
     def remove_track(self, track_id: str) -> None:
         p = self.project
-        with self.edit("Delete track", "structure", "content"):
+        with self.edit("undo.delete_track", "structure", "content"):
             p.tracks = [t for t in p.tracks if t.id != track_id]
             for t in p.all_tracks():
                 t.sends.pop(track_id, None)
@@ -224,7 +225,7 @@ class Document:
         src = p.track(track_id)
         if not src or src is p.master:
             return None
-        with self.edit("Duplicate track", "structure", "content"):
+        with self.edit("undo.duplicate_track", "structure", "content"):
             t = Track.from_dict(copy.deepcopy(src.to_dict()))
             t.id, t.name = new_id(), self._unique_name(src.name)
             new_ids: dict[str, str] = {}
@@ -255,7 +256,7 @@ class Document:
         t = p.track(track_id)
         if not t or t not in p.tracks:
             return
-        with self.edit("Move track", "structure"):
+        with self.edit("undo.move_track", "structure"):
             p.tracks.remove(t)
             p.tracks.insert(max(0, min(new_index, len(p.tracks))), t)
 
@@ -271,7 +272,7 @@ class Document:
         t = self.project.track(track_id)
         if not t or t.kind != INSTRUMENT:
             return None
-        with self.edit("Add clip", "content"):
+        with self.edit("undo.add_clip", "content"):
             pat = self.new_pattern(length, name)
             pat.notes = list(notes)
             clip = MidiClip(new_id(), pat.id, max(0.0, start), length)
@@ -290,7 +291,7 @@ class Document:
         t = self.project.track(track_id)
         if not t or t.kind != AUDIO:
             return None
-        with self.edit("Add audio clip", "content"):
+        with self.edit("undo.add_clip", "content"):
             self.project.samples[sample.id] = sample
             clip = AudioClip(new_id(), sample.id, max(0.0, start), 0.0, duration,
                              source_bpm=self.project.tempo_map().bpm_at(start))
@@ -301,7 +302,7 @@ class Document:
         ids = set(clip_ids)
         if not ids:
             return
-        with self.edit("Delete clips", "content"):
+        with self.edit("undo.delete_clips", "content"):
             for t in self.project.tracks:
                 t.clips = [c for c in t.clips if c.id not in ids]
             self.project.drop_unused_patterns()
@@ -317,7 +318,7 @@ class Document:
         bar = p.beats_per_bar()
         span = max(bar, round((end - start) / bar + 0.4999) * bar) if end - start > 0 else bar
         new_ids: list[str] = []
-        with self.edit("Duplicate clips", "content"):
+        with self.edit("undo.duplicate_clips", "content"):
             for t, c in found:
                 d = copy.copy(c)
                 d.id = new_id()
@@ -333,7 +334,7 @@ class Document:
             return
         _, clip = f
         old = p.patterns[clip.pattern_id]
-        with self.edit("Make unique", "content"):
+        with self.edit("undo.make_unique", "content"):
             pat = self.new_pattern(old.length, old.name.rsplit(" ", 1)[0])
             pat.notes = [Note(n.pitch, n.start, n.length, n.velocity) for n in old.notes]
             clip.pattern_id = pat.id
@@ -347,7 +348,7 @@ class Document:
         end = p.clip_end(c)
         if not (c.start + 1e-6 < beat < end - 1e-6):
             return None
-        with self.edit("Split clip", "content"):
+        with self.edit("undo.split_clip", "content"):
             right = copy.copy(c)
             right.id = new_id()
             right.start = beat
@@ -371,7 +372,7 @@ class Document:
         t = self.project.track(track_id)
         if not t:
             return None
-        with self.edit("Add effect", "structure"):
+        with self.edit("undo.add_effect", "structure"):
             d = make_device(kind)
             t.effects.insert(len(t.effects) if index is None else index, d)
         return d
@@ -381,7 +382,7 @@ class Document:
         t = self.project.track(track_id)
         if not t:
             return None
-        with self.edit("Add effect", "structure"):
+        with self.edit("undo.add_effect", "structure"):
             t.effects.insert(len(t.effects) if index is None else index, device)
         return device
 
@@ -389,7 +390,7 @@ class Document:
         t = self.project.track(track_id)
         if not t or t.kind != INSTRUMENT:
             return
-        with self.edit("Change instrument", "structure"):
+        with self.edit("undo.change_instrument", "structure"):
             old = t.instrument
             t.instrument = device
             if old is not None:
@@ -398,12 +399,12 @@ class Document:
     def add_device_track(self, device: Device, name: str, index: int | None = None) -> Track:
         """New instrument track playing `device` (a plug-in instrument)."""
         p = self.project
-        with self.edit("Add track", "structure"):
+        with self.edit("undo.add_track", "structure"):
             t = Track(new_id(), self._unique_name(name), INSTRUMENT, p.next_color(), instrument=device)
             p.tracks.insert(len(p.tracks) if index is None else max(0, min(index, len(p.tracks))), t)
         return t
 
-    def set_tempo_points(self, points: list[tuple[float, float]], label: str = "Tempo") -> None:
+    def set_tempo_points(self, points: list[tuple[float, float]], label: str = "undo.tempo") -> None:
         with self.edit(label, "transport", "content"):
             self.project.tempo_points = sorted((max(0.0, b), v) for b, v in points)
 
@@ -411,7 +412,7 @@ class Document:
         t = self.project.track(track_id)
         if not t:
             return
-        with self.edit("Remove effect", "structure"):
+        with self.edit("undo.remove_effect", "structure"):
             t.effects = [d for d in t.effects if d.id != device_id]
             t.automation = [a for a in t.automation if not a.target.startswith(f"dev:{device_id}:")]
 
@@ -425,7 +426,7 @@ class Document:
         j = max(0, min(len(t.effects) - 1, idx + delta))
         if j == idx:
             return
-        with self.edit("Move effect", "structure"):
+        with self.edit("undo.move_effect", "structure"):
             t.effects.insert(j, t.effects.pop(idx))
 
     def automation_lane(self, track_id: str, target: str, create: bool = True) -> AutomationLane | None:
@@ -435,7 +436,7 @@ class Document:
         lane = next((a for a in t.automation if a.target == target), None)
         if lane or not create:
             return lane
-        with self.edit("Add automation lane", "content", "structure"):
+        with self.edit("undo.automation", "content", "structure"):
             lane = AutomationLane(new_id(), target)
             t.automation.append(lane)
         return lane

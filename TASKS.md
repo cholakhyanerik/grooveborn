@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-35
+**Next free id:** GB-37
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -59,14 +59,6 @@ The packaged app runs from a read-only install folder with its own app-data: pat
 - [ ] the Store page (`https://apps.microsoft.com/detail/<Store ID>`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
       first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
-
-### GB-32 · Mixer: an edit builds only the strips it changed
-`perf` · `P2` · `S` · PERF · depends on: —
-Adding, moving, duplicating or undoing a track builds every mixer strip anew, even while the mixer isn't shown: 0.2 s with
-16 tracks, 0.5 s with 50, 1 s with 100, most of it spent on those strips.
-- [ ] `MixerPanel.rebuild()` keeps the strips whose track, effects and buses didn't change, puts them in the new order and
-      builds only the others; the focus still never lands in the tempo box (`clear_layout`)
-- [ ] a test counts the strips built by add, move, duplicate, delete and undo; times before and after in the CHANGELOG
 
 ### GB-34 · A limit on Python loops in the audio code, without a clock
 `perf` · `P2` · `S` · PERF · depends on: —
@@ -182,6 +174,22 @@ Only the first tempo of a MIDI file is read; a song that slows down or speeds up
       only when it finished
 - [ ] a cancelled or failed open leaves the current project and no unpacked files behind; tests
 
+### GB-35 · Devices: an edit of another track leaves the panel alone
+`perf` · `P3` · `XS` · PERF · depends on: —
+The panel is built anew at every edit, also of another track and while it isn't shown. That is the biggest part of an edit
+now: 8 of 17 ms with a synth selected, 12 of 19 ms with drums.
+- [ ] `DevicePanel` builds its boxes only when what they show changed (devices, sample names, plug-in errors); hidden, it
+      waits for `showEvent()` like the mixer
+- [ ] after Undo the knobs write to the new `Device` objects; random edits compare the panel with a new one
+      (`test_mixer.py` has the pattern); times before and after in the CHANGELOG
+
+### GB-36 · Mixer: the selected track's strip scrolls into view
+`ux` · `P3` · `XS` · UX · depends on: —
+Nine strips fit into the window. The strip of a track that is added or selected in the arrangement is often outside.
+- [ ] selecting or adding a track scrolls the mixer to its strip, also when the mixer is shown later; a click in the mixer
+      itself never scrolls
+- [ ] a test with 30 tracks
+
 ### GB-27 · Demo: the Pad's filter sweep, as in the Store pictures
 `ux` · `P3` · `XS` · UX · depends on: —
 The Store screenshots show a cutoff automation lane on the Pad; the demo a new user opens has none.
@@ -191,7 +199,8 @@ The Store screenshots show a cutoff automation lane on the Pad; the demo a new u
 ### GB-33 · The test suite runs in parallel parts
 `test` · `P3` · `S` · QUALITY · depends on: —
 The Stop hook runs the whole suite whenever code changed, one test after the other: 27 to 30 s on CI's Windows. The
-files don't depend on each other. The longest, `test_ui.py`, takes 15 s here.
+files don't depend on each other: started side by side in seven parts, with `test_block_time.py` alone after them, they
+took 22 s here instead of 36. The longest, `test_ui.py`, takes 14 of them.
 - [ ] `uv run pytest` or the Stop hook uses several processes (pytest-xdist, or parts that the hook starts itself), each
       with its own temp folder and without the shared cache
 - [ ] `test_ui.py` split into files that build their own window; `test_keys_go_to_the_arrangement_at_start` stays the

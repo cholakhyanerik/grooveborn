@@ -3,6 +3,34 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-24 (GB-32)
+
+- **GB-1 skipped again (no browser tool); GB-32 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.
+- **A strip is updated in place, even when its name, effects or buses change.** *Why:* the card asked to build the changed
+  ones anew. But a new bus changes every strip: 1 s with 100 tracks. One more knob in each takes 0.06 s.
+- **A mixer that isn't shown waits.** *Why:* nobody sees it, and a song with 100 tracks opens in 0.02 s instead of 0.6 s. The
+  first look at the mixer takes 0.26 s instead of 0.1 s, once: both together are less than half of what it was.
+- **The bugs met on the way, and those that the review found, were fixed in this version** (rule 6): they are in the
+  CHANGELOG.
+- **A drag whose release got lost is finished, not taken back, and the main window does it for all views.** *Why:* what is on
+  the screen stays, and Undo takes it back. Each view could forget.
+- **Drags also end when the window loses the focus, even with the button still held.** *Why:* a dialog of the system never
+  tells Qt about the release. The mouse then drags nothing until it is pressed again; before, the song was blocked.
+- **The Edit menu greys Undo and Redo only while it is open.** *Why:* a grey entry has no shortcut. Updating it with every
+  edit would do as well, but Ctrl+Z says "Nothing to undo" now, and a dead key says nothing.
+- **Undo steps are named by keys in `core/`, and the window translates them.** *Why:* the core has no translations, and one
+  test now finds every label without them.
+- **Strips are 4 pixels wider, faders 4 narrower (they had 6 empty ones).** *Why:* "Պանորամա" needs 59 pixels and had 56. A
+  shorter word would differ from the one in the menus.
+- **Names of tracks and effects end in "…"; the tooltip has all of it.** *Why:* the rule for names everywhere else. The
+  effects had a horizontal scroll bar, which covered the second of two.
+- **The mixer's tests have a file of their own, and Qt's test setup moved to `conftest.py`.** *Why:* they need no window, and
+  `test_ui.py` is the longest part of the suite already.
+- **A selected strip still gets its colour from a style sheet.** *Why:* painting it by hand would save 3 ms at each selection
+  of a track. The devices panel takes more, and has a card (GB-35).
+- **Store pictures not rendered again.** *Why:* GB-4 does that right before the submission.
+- **Version 0.1.9 (patch).** *Why:* speed and fixes, no new feature.
+
 ## 2026-12-23 (GB-8)
 
 - **GB-1 skipped again (no browser tool); GB-8 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.

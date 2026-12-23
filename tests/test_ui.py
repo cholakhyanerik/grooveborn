@@ -1,15 +1,8 @@
-import os
 import sys
 from pathlib import Path
 
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-# Windows and macOS: the offscreen platform finds no fonts by itself, and text sizes (layouts) would be wrong.
-# Linux uses fontconfig and needs nothing.
-_FONT_DIRS = {"win32": Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts", "darwin": Path("/System/Library/Fonts")}
-if sys.platform in _FONT_DIRS and _FONT_DIRS[sys.platform].is_dir():
-    os.environ.setdefault("QT_QPA_FONTDIR", str(_FONT_DIRS[sys.platform]))
 pytest.importorskip("PySide6.QtWidgets")
 
 
@@ -432,17 +425,420 @@ def test_rebuilding_a_panel_keeps_the_focus_out_of_the_tempo_box(window, panel):
     w.stop()
 
 
-def test_mixer_rebuild_leaves_no_old_strips_behind(window):
-    """Replaced strips stayed drawn behind the new ones (a white outline) until the event loop deleted them."""
+def test_deleting_the_track_of_the_focused_strip_keeps_the_focus_out_of_the_tempo_box(window):
+    """The strip goes, and its focus went down the tab chain to the tempo box."""
+    from PySide6.QtTest import QTest
+
+    w, app = window
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    w.tabs.setCurrentWidget(w.mixer)
+    t = w.doc.add_track("audio", name="Short-lived")
+    app.processEvents()
+    w.mixer.strips[t.id].btns["S"].setFocus()
+    assert app.focusWidget() is w.mixer.strips[t.id].btns["S"]
+    w.doc.remove_track(t.id)
+    app.processEvents()
+    assert app.focusWidget() is w.mixer
+
+
+def test_bypass_is_the_same_in_the_mixer_and_the_devices(other_project, window):
+    """Each showed only its own clicks: switched off in one of them, the effect was still ticked in the other, where the
+    first click then did nothing."""
+    from PySide6.QtCore import Qt
+
+    w, app = other_project, window[1]
+    t = w.doc.add_track("instrument", "synth", "Lead")
+    w.ctx.select_track(t.id)
+    effect = w.doc.add_effect(t.id, "eq3")
+    w.tabs.setCurrentWidget(w.mixer)
+    app.processEvents()
+    (box, _device), item = w.devices.switches[0], w.mixer.strips[t.id].inserts.item(0)
+    assert box.isChecked() and item.checkState() == Qt.CheckState.Checked
+    box.click()
+    assert not effect.enabled and item.checkState() == Qt.CheckState.Unchecked
+    item.setCheckState(Qt.CheckState.Checked)
+    assert effect.enabled and box.isChecked()
+    w.undo()
+    assert not w.devices.switches[0][0].isChecked()
+
+
+def test_an_ampersand_in_a_name_is_shown(other_project, window, tmp_path):
+    """Qt takes "&" for the mark of a shortcut key: "Drums & Bass" lost it, and Alt+Space clicked its button."""
+    import json
+    import re
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QMenu
+
+    from grooveborn.audio.plugins.base import PluginInfo
+    from grooveborn.audio.plugins.host import plugin_device
+    from grooveborn.ui.plugins_ui import fill_plugin_menu
+
+    w, app = other_project, window[1]
+    w.tabs.setCurrentWidget(w.mixer)
+    t = w.doc.add_track("instrument", "synth", "Drums & Bass")
+    device = plugin_device(PluginInfo("clap", "/nowhere/x.clap", "com.example.eq", "EQ & Co", "", False), "effect")
+    device.data["pinfo"] = json.dumps([[1, "Dry & Wet", 0.0, 1.0, 0.5, 0, 1]])
+    w.doc.insert_device(t.id, device)
+    w.ctx.select_track(t.id)
+    app.processEvents()
+
+    def shown(text: str) -> str:
+        return re.sub(r"&(.)", r"\1", text)  # what is left of it on the screen
+
+    def entries(menu: QMenu) -> list[str]:
+        subs = [e for a in menu.actions() if a.menu() for e in entries(a.menu())]
+        return [shown(a.text()) for a in menu.actions()] + subs
+
+    button = w.mixer.strips[t.id].name
+    assert shown(button.text()) == "Drums & Bass" and button.shortcut().isEmpty()
+    assert shown(w.devices.switches[0][0].text()) == "EQ & Co  ·  CLAP"
+    menu = QMenu()
+    w.arrangement._fill_automation_menu(menu, t)
+    assert {"EQ & Co", "Dry & Wet"} <= set(entries(menu))
+    menu = QMenu()
+    many = [PluginInfo("vst3", f"/{i}.vst3", str(i), f"Rock & Roll {i}", "Smith & Sons", False) for i in range(15)]
+    fill_plugin_menu(menu, SimpleNamespace(plugins=lambda: many), False, print)
+    assert {"Smith & Sons", "Rock & Roll 3  (VST3)"} <= set(entries(menu))
+    song = tmp_path / "Rhythm & Blues.grooveborn"
+    song.write_bytes(b"")
+    recent = w.settings.value("recent", []) or []
+    w.settings.setValue("recent", [str(song)])
+    w._fill_recent()
+    w.settings.setValue("recent", recent)
+    assert entries(w.recent_menu) == ["Rhythm & Blues.grooveborn"]
+
+
+def _open_small_song(w, app):
+    """A song with Lead (one long note), Drums (an empty clip) and an empty audio track, opened in the window."""
+    from grooveborn.core.document import Document
+    from grooveborn.core.model import AUDIO, INSTRUMENT, Note
+
+    doc = Document()
+    lead = doc.add_track(INSTRUMENT, "synth", "Lead")
+    note = doc.add_midi_clip(lead.id, 0.0, 4.0, [Note(60, 0.0, 4.0)])
+    drums = doc.add_track(INSTRUMENT, "drums")
+    beat = doc.add_midi_clip(drums.id, 0.0, 4.0)
+    doc.add_track(AUDIO, name="Vocals")
+    w.doc.reset(doc.project)
+    w._after_load()
+    app.processEvents()
+    return note, beat
+
+
+@pytest.mark.parametrize("by", ["dialog", "system dialog", "menu"])
+@pytest.mark.parametrize("what", ["fader", "note", "piano key", "pad", "loop", "clips"])
+def test_a_drag_ends_when_its_release_goes_elsewhere(other_project, window, what, by):
+    """F1 or Ctrl+S with the mouse button held: the dialog got the release, and the edit stayed open. Nothing that was
+    done after it was shown, played or undone. Other drags went on without a button, and a piano key kept sounding."""
+    from PySide6.QtCore import QPoint, Qt, QTimer
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog, QMenu
+
+    from grooveborn.ui.arrangement import HEADER_W, RULER_H
+
+    w, app = other_project, window[1]
+    left, no = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    note, beat = _open_small_song(w, app)
+    arr, piano, grid = w.arrangement, w.piano.view, w.steps.grid
+    w.tabs.setCurrentWidget({"fader": w.mixer, "pad": w.steps}.get(what, w.piano))
+    w.ctx.open_for_edit(beat.id if what == "pad" else note.id)
+    if what == "fader":
+        w.tabs.setCurrentWidget(w.mixer)
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    app.processEvents()
+    control, spot = {
+        "fader": lambda: (next(iter(w.mixer.strips.values())).fader, QPoint(12, 40)),
+        "note": lambda: (piano.viewport(), piano.note_rect(piano.notes()[0]).center().toPoint()),
+        "piano key": lambda: (piano.viewport(), QPoint(10, 90)),
+        "pad": lambda: (grid, QPoint(20, 10)),
+        "loop": lambda: (arr.viewport(), QPoint(HEADER_W + 40, RULER_H // 2)),
+        "clips": lambda: (arr.viewport(), QPoint(HEADER_W + 300, arr.ry(arr.rows[2]) + 20)),  # a frame around them
+    }[what]()
+    screen, spot = w.windowHandle(), control.mapTo(w, spot)  # through the window: a dialog blocks it
+
+    def held() -> list:
+        return [d for d in (arr._drag, piano._drag) if d] + [1] * (grid._pressed_pad >= 0) + [1] * w.doc.in_transaction
+
+    def move_and_look() -> tuple:
+        QTest.mouseMove(screen, spot + QPoint(120, 12 + 20 * len(moves)))
+        moves.append(1)
+        app.processEvents()
+        return w.doc.project.to_dict(), set(w.ctx.selected_clips), piano._preview_pitch
+
+    moves: list = []
+    QTest.mousePress(screen, left, no, spot)
+    move_and_look()
+    w._tick()
+    assert held()  # as long as the button is
+    sounding = piano._preview_pitch
+    assert (sounding is not None) == (what in ("note", "piano key"))
+    other = QMenu(w) if by == "menu" else QDialog(w)
+    if by == "menu":
+        other.addAction("Entry")
+
+    def release_and_close() -> None:
+        app.processEvents()
+        active.append(w.isActiveWindow())
+        if by != "system dialog":  # that one never tells Qt that the button is up
+            QTest.mouseRelease(screen, left, no, spot)
+        other.close()
+
+    active: list = []
+    QTimer.singleShot(0, release_and_close)
+    other.exec()
+    assert active == [by == "menu"]
+    if by != "system dialog":
+        w._tick()
+    assert not held() and piano._preview_pitch is None
+    if sounding is not None:
+        assert w.engine.live[-1][1] == 0 and w.engine.live[-1][3] == sounding  # its note-off
+    assert move_and_look() == move_and_look()
+    QTest.mouseRelease(screen, left, no, spot)
+    rows = len(arr.rows)
+    w.doc.add_track("audio")
+    assert len(arr.rows) == rows + 1 and w.doc.undo() == "undo.add_track"
+
+
+def test_dragging_the_loop_can_be_undone(other_project, window):
+    """The project changed before the edit began: no step to undo, and closing didn't ask to save it."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from grooveborn.i18n import tr
+    from grooveborn.ui.arrangement import HEADER_W, RULER_H
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    left, no, vp, y = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, w.arrangement.viewport(), RULER_H // 2
+
+    def loop() -> tuple:
+        p = w.doc.project
+        return p.loop_enabled, p.loop_start, p.loop_end
+
+    before = loop()
+    QTest.mouseClick(vp, left, no, QPoint(HEADER_W + 100, y))  # moves only the playhead
+    assert w.engine.beat() > 0 and loop() == before and not w.doc.dirty
+    QTest.mousePress(vp, left, no, QPoint(HEADER_W + 100, y))
+    QTest.mouseMove(vp, QPoint(HEADER_W + 400, y))
+    QTest.mouseRelease(vp, left, no, QPoint(HEADER_W + 400, y))
+    assert loop() != before and w.doc.dirty and w.doc.undo_label() == tr("undo.loop") and w.actions_["loop"].isChecked()
+    w.undo()
+    assert loop() == before
+
+
+@pytest.mark.parametrize("what", ["header", "clip", "copy of a clip", "copy of a note"])
+def test_deleting_what_is_being_dragged(other_project, window, slot_errors, what):
+    """Shortcuts work while the mouse holds something. The next move looked for what they had deleted."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    w, app = other_project, window[1]
+    note, _beat = _open_small_song(w, app)
+    arr, piano = w.arrangement, w.piano.view
+    view, spot = arr.viewport(), QPoint(int(arr.bx(2.0)), arr.ry(arr.rows[0]) + 30)
+    if what == "header":
+        spot = QPoint(60, arr.ry(arr.rows[0]) + 10)
+    elif what == "copy of a note":
+        w.ctx.open_for_edit(note.id)
+        app.processEvents()
+        view, spot = piano.viewport(), piano.note_rect(piano.notes()[0]).center().toPoint()
+    left, no, ctrl = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ControlModifier
+    QTest.mousePress(view, left, ctrl if what.startswith("copy") else no, spot)
+    assert (arr._drag or piano._drag)["mode"] in ("reorder", "move")
+    w.delete_track()
+    for i in range(3):
+        QTest.mouseMove(view, spot + QPoint(30, 40 * i))  # over what is still painted of it, then over the others
+    QTest.mouseRelease(view, left, no, spot + QPoint(30, 80))
+    assert [t.name for t in w.doc.project.tracks] == ["Drums", "Vocals"] and not w.doc.in_transaction
+    assert len(arr.rows) == 2
+
+
+@pytest.mark.parametrize("what", ["M", "name", "effect", "fader", "send"])
+def test_what_is_held_in_a_hidden_mixer_changes_nothing(other_project, window, slot_errors, what):
+    """Alt+1 hides the mixer while the button is held, Ctrl+Z or losing the focus brings another state of the song: the
+    strip has no track until the mixer is shown again."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    lead = w.doc.project.tracks[0].id
+    w.doc.add_effect(lead, "eq3")
+    w.doc.add_track("bus", name="Room")
+    w.doc.add_track("audio", name="Choir")  # for Undo
+    w.tabs.setCurrentWidget(w.mixer)
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    app.processEvents()
+    s = w.mixer.strips[lead]
+    control, spot = {"M": (s.btns["M"], QPoint(20, 10)), "name": (s.name, QPoint(50, 10)),
+                     "effect": (s.inserts.viewport(), QPoint(12, 12)), "fader": (s.fader, QPoint(12, 40)),
+                     "send": (next(iter(s.send_knobs.values())), QPoint(26, 12))}[what]
+    screen, spot = w.windowHandle(), control.mapTo(w, spot)
+    left, no = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    QTest.mousePress(screen, left, no, spot)
+    w._show_tab(0)
+    app.processEvents()
+    dialog = QDialog(w)
+    if what in ("fader", "send"):  # their edit is open: Undo waits for its end
+        assert w.doc.in_transaction
+        dialog.show()
+        app.processEvents()
+    else:
+        w.undo()
+    now = w.doc.project.to_dict()
+    assert not w.doc.in_transaction and s.track not in w.doc.project.tracks
+    QTest.mouseMove(screen, spot + QPoint(2, 2))
+    QTest.mouseRelease(screen, left, no, spot + QPoint(2, 2))
+    app.processEvents()
+    dialog.close()
+    assert w.doc.project.to_dict() == now and not w.doc.in_transaction
+
+
+def test_a_panel_forgets_the_focus_of_what_it_loses(other_project, window):
+    """When the mixer was shown again, it gave the focus back to a button of the deleted strip. Soon nothing had it, and
+    after the next dialog Space typed into the tempo box."""
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QPushButton
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    w.tabs.setCurrentWidget(w.mixer)
+    app.processEvents()
+    w.mixer.strips[w.doc.project.tracks[0].id].btns["M"].setFocus()
+    w.tabs.setCurrentWidget(w.devices)
+    next(b for b in w.devices.findChildren(QPushButton) if b.isVisible() and b.isEnabled()).setFocus()
+    w.delete_track()
+    w.tabs.setCurrentWidget(w.mixer)
+    app.processEvents()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    focused = app.focusWidget()
+    assert focused is not None and focused.isVisible() and (focused is w.mixer or w.mixer.isAncestorOf(focused))
+    QTest.keyClick(focused, Qt.Key.Key_Space)
+    assert w.engine.playing
+    w.stop()
+
+
+def test_a_held_piano_key_ends_when_undo_takes_its_clip(other_project, window):
+    """The note was ended on the track of the open clip, and there was none any more: it went on for good."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    lead = w.doc.project.tracks[0].id
+    w.ctx.open_for_edit(w.doc.add_midi_clip(lead, 8.0, 4.0).id)
+    app.processEvents()
+    vp = w.piano.view.viewport()
+    QTest.mousePress(vp, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(10, 90))
+    track, on, _key, pitch, _velocity = w.engine.live[-1]
+    assert track == lead and on
+    w.undo()
+    assert w.ctx.edit_target() is None
+    track, on, _key, ended, _velocity = w.engine.live[-1]
+    assert (track, on, ended) == (lead, 0, pitch)
+    QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(10, 90))
+
+
+def test_ctrl_z_works_after_the_edit_menu_was_open(other_project, window):
+    """The menu greys Undo out when there is nothing to undo, and the shortcut stayed dead until it was opened again."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    menu = next(a.menu() for a in w.menuBar().actions() if w.actions_["undo"] in a.menu().actions())
+    menu.popup(w.mapToGlobal(QPoint(60, 40)))
+    assert not w.actions_["undo"].isEnabled() and not w.actions_["redo"].isEnabled()
+    menu.close()
+    w.doc.add_track("audio", name="Choir")
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    w.arrangement.setFocus()
+    QTest.keyClick(w.arrangement, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert "Choir" not in [t.name for t in w.doc.project.tracks]
+    QTest.keyClick(w.arrangement, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+    assert "Choir" in [t.name for t in w.doc.project.tracks]
+
+
+def test_a_menu_without_entries_is_freed(other_project, window):
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint
+    from PySide6.QtWidgets import QMenu
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    w.ctx.clipboard = []
+    w.arrangement._empty_menu(w.arrangement.rows[2], 0.0, QPoint(0, 0))  # nothing to paste onto the audio track
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not w.arrangement.findChildren(QMenu)
+
+
+@pytest.mark.parametrize("panel", ["mixer", "devices"])
+def test_a_panel_takes_the_focus_behind_a_dialog(other_project, window, panel):
+    """Ctrl+N, "Save changes?", Discard: the new project's strips replaced the one with the focus while the question had
+    just closed. The focus came back in the tempo box, and Space didn't play."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog, QPushButton
+
+    w, app = other_project, window[1]
+    _open_small_song(w, app)
+    view = getattr(w, panel)
+    w.tabs.setCurrentWidget(view)
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    app.processEvents()
+    place = w.mixer.strips[w.doc.project.tracks[0].id] if panel == "mixer" else view
+    next(b for b in place.findChildren(QPushButton) if b.isVisible() and b.isEnabled()).setFocus()
+    dialog = QDialog(w)
+    dialog.open()
+    app.processEvents()
+    assert not w.isActiveWindow()
+    w.doc.remove_track(w.doc.project.tracks[0].id)
+    dialog.close()
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    assert app.focusWidget() is view
+
+
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_undo_names_the_step_in_the_users_language(other_project, lang):
+    """"Add track" and the document's other steps were English in every language."""
+    from grooveborn import i18n
+
+    w = other_project
+    i18n.set_language(lang)
+    try:
+        w.doc.add_track("audio")
+        w._update_undo_texts()
+        what = i18n.tr("undo.add_track")
+        assert what != "undo.add_track" and w.actions_["undo"].text() == i18n.tr("menu.undo_what", what=what)
+        w.undo()
+        assert what in w.status_msg.text()
+        w.redo()
+        assert what in w.status_msg.text()
+        w.undo()
+    finally:
+        i18n.set_language("en")
+        w._update_undo_texts()
+
+
+def test_a_removed_strip_is_gone_at_once(window):
+    """Old strips stayed drawn behind the others (a white outline) until the event loop deleted them."""
     from grooveborn.ui.mixer import Strip
 
     w, app = window
     w.tabs.setCurrentWidget(w.mixer)
-    w.mixer.rebuild()
+    t = w.doc.add_track("audio")
     app.processEvents()
-    strips = w.mixer.findChildren(Strip)
-    assert len(strips) == len(w.mixer.strips)
-    assert all(s.isVisible() for s in strips)
+    w.doc.remove_track(t.id)
+    assert {s for s in w.mixer.findChildren(Strip) if s.isVisible()} == set(w.mixer.strips.values())
 
 
 def test_selecting_a_track_lights_only_its_strip(window, monkeypatch):
@@ -451,7 +847,7 @@ def test_selecting_a_track_lights_only_its_strip(window, monkeypatch):
     from grooveborn.ui.mixer import Strip
 
     w, _app = window
-    w.mixer.rebuild()
+    w.tabs.setCurrentWidget(w.mixer)
     styled, real = [], Strip.light
     monkeypatch.setattr(Strip, "light", lambda self, on: styled.append(self.track.id) or real(self, on))
     a, b = w.doc.project.tracks[0].id, w.doc.project.tracks[1].id
@@ -1368,6 +1764,35 @@ def test_the_tempo_box_follows_another_project_while_it_has_the_focus(other_proj
     w.transport.bpm.stepUp()
     assert w.doc.project.bpm == 91.0
     w.arrangement.setFocus()
+
+
+def test_only_the_keyboard_piano_looks_at_every_event(window):
+    """Each event of each widget went through Python all the time: with a big song everything took a third longer."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from grooveborn.ui.main_window import MainWindow
+
+    w, _app = window
+
+    def filtered() -> int:
+        """How many events the window's filter gets for a key and a repaint."""
+        calls, code = [], MainWindow.eventFilter.__code__
+        sys.setprofile(lambda frame, what, _arg: calls.append(what) if frame.f_code is code else None)
+        try:
+            QTest.keyClick(w.arrangement, Qt.Key.Key_F13)
+            w.arrangement.viewport().repaint()
+        finally:
+            sys.setprofile(None)
+        return calls.count("call")
+
+    assert filtered() == 0
+    w.set_piano(True)
+    try:
+        assert filtered() > 2
+    finally:
+        w.set_piano(False)
+    assert filtered() == 0
 
 
 def test_the_computer_keyboard_ends_with_midi(window):

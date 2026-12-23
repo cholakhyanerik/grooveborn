@@ -161,6 +161,12 @@ class StepGrid(QWidget):
             self._set(t[2], DRUM_PADS[c[0]][1], c[1], self._paint_value, 0.85)
             self.ctx.live_update("content")
 
+    def let_go(self) -> None:
+        """End a drag without a release."""
+        self._paint_value = None
+        if self._pressed_pad >= 0:
+            self.mouseReleaseEvent(None)
+
     def mouseReleaseEvent(self, _e) -> None:
         if self._pressed_pad >= 0:
             t = self.panel.target()
@@ -218,7 +224,7 @@ class StepSeqPanel(QWidget):
 
     def _on_changed(self, scopes) -> None:
         if "all" in scopes:
-            self.grid._paint_value = None  # another project, or another state of this one: the drag is over
+            self.grid.let_go()  # another project, or another state of this one: the drag is over
         self.refresh()
 
     def drum_track(self):

@@ -2,11 +2,11 @@
 
 import html
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QLabel, QLayout, QMessageBox, QSizePolicy, QWidget
+from PySide6.QtWidgets import QLabel, QLayout, QMenu, QMessageBox, QSizePolicy, QWidget
 
 from grooveborn import APP_NAME
 from grooveborn.core.devices import ParamSpec, format_value
@@ -18,21 +18,41 @@ from grooveborn.ui import theme
 # `<img src="//host/x.png">` would make it load that picture from another computer (rule 9, ui.md).
 
 
-def clear_layout(owner: QWidget, layout: QLayout) -> None:
-    """Remove every widget of a panel's row (mixer strips, devices) before it is filled again.
-
-    The panel takes the focus first: hiding a focused child passes the focus down the tab chain to the tempo
-    box, where Space and the keyboard piano would type. The widgets are hidden and unparented, because
-    deleteLater() waits for the event loop and until then they would still be drawn behind the new ones."""
-    focused = QApplication.focusWidget()
-    if focused is not None and owner.isAncestorOf(focused):
+def take_focus(owner: QWidget, widgets: Iterable[QWidget]) -> None:
+    """Before `widgets` of a panel are hidden: if one of them has the focus, or gets it back when a dialog closes, the
+    panel takes it. Hiding a focused widget passes the focus down the tab chain to the tempo box, where Space and the
+    keyboard piano would type."""
+    focused = owner.window().focusWidget()
+    if focused is not None and any(w is focused or w.isAncestorOf(focused) for w in widgets):
         owner.setFocus(Qt.FocusReason.OtherFocusReason)
+
+
+def discard(owner: QWidget, layout: QLayout, widgets: Iterable[QWidget]) -> None:
+    """Take widgets (mixer strips, devices) out of a panel's layout for good. They are hidden, because deleteLater() waits
+    for the event loop and until then they would still be drawn behind the new ones. They keep their parent until then:
+    Qt would style all of their children anew without it."""
+    widgets = list(widgets)
+    take_focus(owner, widgets)
+    for w in widgets:
+        if (last := w.focusWidget()) is not None:
+            last.clearFocus()  # else a panel that is shown again gives the focus back to it
+        layout.removeWidget(w)
+        w.hide()
+        w.deleteLater()
+
+
+def clear_layout(owner: QWidget, layout: QLayout) -> None:
+    """Remove everything from a panel's row before it is filled again."""
+    discard(owner, layout, [w for i in range(layout.count()) if (w := layout.itemAt(i).widget()) is not None])
     while layout.count():
-        w = layout.takeAt(0).widget()
-        if w:
-            w.hide()
-            w.setParent(None)
-            w.deleteLater()
+        layout.takeAt(0)  # the stretch
+
+
+def context_menu(parent: QWidget) -> QMenu:
+    """A menu that is deleted when it closes. With a parent alone, every one that was ever opened stays in memory."""
+    m = QMenu(parent)
+    m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    return m
 
 
 def elided(fm: QFontMetrics, text: str, width: float) -> str:
@@ -76,6 +96,12 @@ def plain_label(text: str = "") -> QLabel:
 def plain_tip(text: str) -> str:
     """Tooltip text shown as written: escaped inside a paragraph that keeps line breaks and doesn't wrap."""
     return f"<p style='white-space:pre'>{html.escape(text)}</p>" if text else ""
+
+
+def no_mnemonic(text: str) -> str:
+    """Text of a button, checkbox or menu entry shown as written. Qt takes "&" for the mark of a shortcut key: a track
+    "Drums & Bass" was shown without it, and Alt+Space clicked its button."""
+    return text.replace("&", "&&")
 
 
 def show_message(parent: QWidget | None, icon: QMessageBox.Icon, text: str) -> None:
@@ -229,6 +255,16 @@ class Knob(QWidget):
             self._update_tip()
             self.update()
 
+    def setLabel(self, label: str) -> None:
+        if (label := label or tr(self.spec.label)) != self.label:
+            self.label = label
+            self._update_tip()
+            self.update()
+
+    def let_go(self) -> None:
+        """End a drag without a release: another project took the place of the one it was changing."""
+        self._drag = None
+
     def _update_tip(self) -> None:
         self.setToolTip(plain_tip(f"{self.label}: {format_value(self.spec, self._value, tr)}"))
 
@@ -371,7 +407,7 @@ class Fader(QWidget):
         self.meter = _MeterState()
         self._drag = None
         self.setMinimumHeight(120)
-        self.setFixedWidth(46)
+        self.setFixedWidth(42)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.setToolTip(tr("tip.fader"))
 
@@ -383,6 +419,10 @@ class Fader(QWidget):
         if db != self._db:
             self._db = db
             self.update()
+
+    def let_go(self) -> None:
+        """End a drag without a release: another project took the place of the one it was changing."""
+        self._drag = None
 
     def feed(self, l: float, r: float) -> None:
         old = (self.meter.l, self.meter.r)
@@ -443,11 +483,11 @@ class Fader(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         tr_ = self._track()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(theme.BG3))
+        p.setBrush(QColor(theme.BG4))  # not BG3: the strip of the selected track is painted with it
         p.drawRoundedRect(tr_, 3, 3)
         # meter
         mr = QRectF(26, 8, 14, self.height() - 16)
-        p.fillRect(mr, QColor(theme.BG3))
+        p.fillRect(mr, QColor(theme.BG4))
         brush = _meter_brush(mr, True)
         for i, v in enumerate((self.meter.l, self.meter.r)):
             n = self._norm(max(self.MIN_DB, min(self.MAX_DB, v)))

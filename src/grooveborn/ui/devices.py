@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -24,9 +23,18 @@ from grooveborn.core.model import Device, Track
 from grooveborn.core.presets import SYNTH_PRESETS
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
-from grooveborn.ui.mixer import effect_menu
+from grooveborn.ui.mixer import fill_effect_menu
 from grooveborn.ui.plugins_ui import plugin_error_text
-from grooveborn.ui.widgets import ElidedLabel, Knob, bind_value, clear_layout, plain_label, plain_tip
+from grooveborn.ui.widgets import (
+    ElidedLabel,
+    Knob,
+    bind_value,
+    clear_layout,
+    context_menu,
+    no_mnemonic,
+    plain_label,
+    plain_tip,
+)
 
 SYNTH_GROUPS = (
     ("grp.osc", ("osc1_wave", "osc2_wave", "osc2_semi", "osc2_fine", "osc_mix")),
@@ -56,6 +64,7 @@ class DevicePanel(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         self.knobs: list[tuple[Knob, callable]] = []
+        self.switches: list[tuple[QCheckBox, Device]] = []  # that bypass an effect
         self.inner = QWidget()
         self.row = QHBoxLayout(self.inner)
         self.row.setContentsMargins(8, 8, 8, 8)
@@ -85,10 +94,13 @@ class DevicePanel(QWidget):
                 v = getter()
                 if v is not None:
                     k.setValue(v)
+            for box, d in self.switches:  # the mixer has them, too
+                box.setChecked(d.enabled)
 
     def _clear(self) -> None:
         clear_layout(self, self.row)
         self.knobs.clear()
+        self.switches.clear()
 
     def rebuild(self) -> None:
         self._clear()
@@ -114,10 +126,14 @@ class DevicePanel(QWidget):
             self.row.addWidget(self._plugin(t, d, effect=True) if d.kind == PLUGIN else self._effect(t, d))
         add = QPushButton("+ " + tr("btn.effect"))
         add.setFixedHeight(60)
-        add.clicked.connect(lambda: effect_menu(self, lambda k: self.ctx.doc.add_effect(t.id, k), self.ctx, t.id).exec(
-            add.mapToGlobal(add.rect().bottomLeft())))
+        add.clicked.connect(lambda: self._add_menu(t, add))
         self.row.addWidget(add)
         self.row.addStretch()
+
+    def _add_menu(self, t: Track, button: QPushButton) -> None:
+        m = context_menu(self)
+        fill_effect_menu(m, self.ctx, t.id)
+        m.exec(button.mapToGlobal(button.rect().bottomLeft()))
 
     # ---- generic knob helper ----------------------------------------------------------
     def _knob(self, t: Track, d: Device, pid: str, label: str | None = None, diameter: int = 34) -> Knob:
@@ -130,7 +146,7 @@ class DevicePanel(QWidget):
         return k
 
     def _knob_menu(self, t: Track, d: Device, pid: str, gpos) -> None:
-        m = QMenu(self)
+        m = context_menu(self)
         m.addAction(tr("menu.automate"), lambda: self.ctx.automationRequested.emit(t.id, f"dev:{d.id}:{pid}"))
         m.exec(gpos)
 
@@ -266,11 +282,7 @@ class DevicePanel(QWidget):
         spec = device_spec(d)
         box, lay = _box("")
         head = QHBoxLayout()
-        en = QCheckBox(tr(spec.label))
-        en.setChecked(d.enabled)
-        en.setStyleSheet("font-weight: bold;")
-        en.toggled.connect(lambda on: self._set_enabled(d, on))
-        head.addWidget(en)
+        head.addWidget(self._switch(d, tr(spec.label)))
         head.addStretch()
         doc = self.ctx.doc
         for text, tip, fn in (("<", "menu.move_up", lambda: doc.move_effect(t.id, d.id, -1)),
@@ -299,11 +311,7 @@ class DevicePanel(QWidget):
         head = QHBoxLayout()
         title = f"{name}  ·  {d.data.get('format', '').upper()}"
         if effect:
-            en = QCheckBox(title)
-            en.setChecked(d.enabled)
-            en.setStyleSheet("font-weight: bold;")
-            en.toggled.connect(lambda on: self._set_enabled(d, on))
-            head.addWidget(en)
+            head.addWidget(self._switch(d, title))
         else:
             lab = plain_label(title)
             lab.setStyleSheet("font-weight: bold;")
@@ -354,6 +362,14 @@ class DevicePanel(QWidget):
             lay.addWidget(hint)
         lay.addStretch()
         return box
+
+    def _switch(self, d: Device, title: str) -> QCheckBox:
+        en = QCheckBox(no_mnemonic(title))
+        en.setChecked(d.enabled)
+        en.setStyleSheet("font-weight: bold;")
+        en.toggled.connect(lambda on: self._set_enabled(d, on))
+        self.switches.append((en, d))
+        return en
 
     def _set_enabled(self, d: Device, on: bool) -> None:
         if d.enabled != on:

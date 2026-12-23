@@ -5,17 +5,27 @@ paths:
 
 # Tests (rule 4)
 
-- Run everything with `uv run pytest` (about 20 s). Must be green before every commit; the Stop hook
+- Run everything with `uv run pytest` (about 35 s). Must be green before every commit; the Stop hook
   runs it when code changed.
 - Offline and deterministic: no network, no audio device, no real plug-ins (use `tests/mock_plugins.py`),
   fixed random seeds.
-- UI tests run headless: `tests/test_ui.py` sets `QT_QPA_PLATFORM=offscreen` and its own `QSettings`
-  path, so the user's settings are never touched. On Windows and macOS it also points `QT_QPA_FONTDIR`
-  at the system fonts: without fonts, text widths (and every layout check) are wrong.
+- UI tests run headless: `tests/conftest.py` sets `QT_QPA_PLATFORM=offscreen`, and on Windows and macOS points
+  `QT_QPA_FONTDIR` at the system fonts: without fonts, text widths (and every layout check) are wrong. Each UI test file
+  has its own `QSettings` path, so the user's settings are never touched.
+- A panel that can live without the window gets its own file and fixture (`test_mixer.py`): it is quicker, and its edits
+  don't pile up in the shared `window`.
+- Widgets that are updated instead of built anew: after random edits compare them with new ones, and with the project
+  itself, or a defect that both have goes unnoticed (`test_kept_strips_show_what_new_ones_would`).
+- Never patch a method that Qt calls (`paintEvent`, `eventFilter`…) on a widget that outlives the test: PySide keeps a
+  pointer to the function it called last, and after the patch that is freed memory. Watch events with an event filter of
+  the test's own, calls with `sys.setprofile()`.
+- Mouse events that a dialog must block go through the window (`QTest.mousePress(w.windowHandle(), …)`): sent to a
+  widget, they always arrive.
 - The `window` fixture replaces `MainWindow.start_audio` (no sound card) and `main_window.app_dir`
   (a temp folder, not `%APPDATA%`); a test that builds its own `MainWindow` must do the same.
-- `processEvents()` doesn't run `deleteLater()`: a widget removed from a layout stays alive (and found by
-  `findChildren`) until a real event loop runs, unless the code also hides and unparents it.
+- `processEvents()` doesn't run `deleteLater()`: a widget removed from a panel stays alive and is found by
+  `findChildren()`, hidden, until a real event loop runs. Look for visible ones, or call
+  `QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)`; benchmarks, too, or they miss that part.
 - Engine tests render offline (`Engine(..., realtime=False)`) and check sample-accurate timing, loops,
   mute/solo and that every effect stays finite.
 - Speed: a limit in milliseconds misses a slow loop on a fast computer and fails on a busy one. Limit the ratio to a

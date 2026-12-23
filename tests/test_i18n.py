@@ -13,6 +13,7 @@ def used_keys() -> set[str]:
     for f in SRC.rglob("*.py"):
         s = f.read_text(encoding="utf-8")
         keys |= set(re.findall(r"(?<![\w.])tr\(\s*['\"]([a-z_]+\.[a-z0-9_]+)['\"]", s))
+        keys |= set(re.findall(r"\.(?:edit|begin)\(\s*['\"]([^'\"]+)['\"]", s))  # undo steps: the Edit menu names them
     for spec in SPECS.values():
         keys.add(spec.label)
         for p in spec.params:

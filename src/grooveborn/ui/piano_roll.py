@@ -36,7 +36,8 @@ class PianoRollView(QAbstractScrollArea):
         self.last_len = 0.25
         self.sel: set[int] = set()
         self._drag: dict | None = None
-        self._preview_pitch: int | None = None
+        self._preview_pitch: int | None = None  # of the note that sounds under the mouse…
+        self._preview_track = ""  # …and who plays it: the open clip may be gone when it ends
         self.clipboard: list[Note] = []
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
@@ -270,15 +271,19 @@ class PianoRollView(QAbstractScrollArea):
             super().wheelEvent(e)
 
     def _preview(self, pitch: int | None) -> None:
-        t = self.target()
-        if not t:
-            return
         if self._preview_pitch is not None:
-            self.ctx.engine.note(t[0].id, False, self._preview_pitch)
-        self._preview_pitch = pitch
-        if pitch is not None:
-            self.ctx.engine.note(t[0].id, True, pitch, 0.8)
+            self.ctx.engine.note(self._preview_track, False, self._preview_pitch)
+        t = self.target()
+        self._preview_track, self._preview_pitch = (t[0].id, pitch) if t else ("", None)
+        if self._preview_pitch is not None:
+            self.ctx.engine.note(self._preview_track, True, self._preview_pitch, 0.8)
         self.viewport().update()
+
+    def let_go(self) -> None:
+        """End a drag without a release, and the note under the mouse."""
+        self._drag = None
+        if self._preview_pitch is not None:
+            self._preview(None)
 
     def mousePressEvent(self, e) -> None:
         self.setFocus()
@@ -377,9 +382,8 @@ class PianoRollView(QAbstractScrollArea):
             self.last_len = anchor.length
         else:
             if d.get("copy") and not d.get("copied"):
-                pat = self.target()[2]
-                for n in self.selected():
-                    pat.notes.append(Note(n.pitch, n.start, n.length, n.velocity))
+                for n in self.selected():  # none if a shortcut deleted the track
+                    self.target()[2].notes.append(Note(n.pitch, n.start, n.length, n.velocity))
                 d["copied"] = True
             db = self.xb(pos.x()) - d["b0"]
             new_anchor = a_start + db if free else snap(a_start + db, g)
@@ -571,7 +575,7 @@ class PianoRollPanel(QWidget):
 
     def _on_changed(self, scopes) -> None:
         if "all" in scopes:
-            self.view._drag = None  # another project, or another state of this one: the notes that were held are gone
+            self.view.let_go()  # another project, or another state of this one: the notes that were held are gone
         t = self.view.target()
         self.stack.setCurrentIndex(1 if t else 0)
         if not t:
