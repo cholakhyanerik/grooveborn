@@ -46,7 +46,6 @@ class EQ3(Effect):
 
     def reset(self) -> None:
         self.zi = np.zeros((3, 2, 2))
-        self.sos = None
 
     def _design(self) -> None:
         p, sr = self.p, self.sr

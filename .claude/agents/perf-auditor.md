@@ -21,11 +21,14 @@ and `.claude/rules/ui.md` first.
 5. **Start-up**: heavy imports are `lazy import` and listed in `hiddenimports`.
 
 ## Measure
-Write throwaway benchmarks in the session scratchpad, never in the repo. Render the demo offline
-(`Engine(..., realtime=False)`) and time N blocks with `time.perf_counter()` on the change and on the
-base commit. Measure the base in a `git worktree add <scratchpad>/base HEAD` (remove it afterwards),
-never by stashing or resetting the working tree.
-Report block time in ms (mean and worst) against the block budget (block / sample-rate).
+The engine: `uv run pytest tests/test_block_time.py`. `audio.md`, "Speed checks", says what it prints and what the demo
+doesn't play; time that with its `block_times()`. Run it a few times on the change and on the base, one after the other
+and with nothing else running, and compare the means.
+What it can't measure (rebuilds, painting, start-up): throwaway benchmarks in the session scratchpad, never in the repo.
+The base: `git worktree add <scratchpad>/base <commit>` (`HEAD` while the change is uncommitted), then
+`uv run --directory <scratchpad>/base pytest tests/test_block_time.py`. Started from the main folder, it would time the
+change twice. Remove it afterwards (`git worktree remove`); never stash or reset the working tree.
+Report the mean block time in ms, its share of the block budget (block / sample-rate) and in yardsticks.
 
 ## Report
 Findings with `file:line`, the cost, and the fix; the before/after numbers. Say plainly when the change

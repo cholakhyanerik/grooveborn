@@ -17,6 +17,7 @@ Read `.claude/rules/audio.md` and `core.md` first.
 ## 2. DSP (`src/grooveborn/audio/effects.py` or `instruments.py`)
 - Subclass `Effect` with `kind = "<kind>"`; allocate state in `reset()`, process a whole block in
   `process(x)` (`x`: float array, frames × 2) and return a block of the same shape.
+- `reset()` also runs between two renders: it clears the sound of the last one, never the coefficients.
 - Read parameters from `self.p`; recompute coefficients only when `self.dirty` is set, then clear it.
   Tempo-synced devices use `self.bpm` (`set_tempo`).
 - No per-sample Python loops; vectorise or use `scipy.signal.lfilter` with carried `zi` state.
@@ -27,8 +28,10 @@ Read `.claude/rules/audio.md` and `core.md` first.
   `src/grooveborn/i18n_strings.py` (use the `translator` subagent).
 
 ## 4. Tests
-- `test_all_effects_stable` covers every class in `EFFECT_CLASSES` automatically; add a test of what
-  the device does (for example the filter really attenuates above the cutoff, the delay time matches).
+- `test_all_effects_stable` and `test_renders_of_one_engine_dont_hear_each_other` cover every class in
+  `EFFECT_CLASSES` automatically; add a test of what the device does (for example the filter really
+  attenuates above the cutoff, the delay time matches).
+- Speed: the demo doesn't play the new device. Time a project with it (`audio.md`, "Speed checks").
 - Instruments: a rendered note starts on the exact sample (`test_note_timing_is_sample_accurate` style).
 - `uv run pytest`.
 

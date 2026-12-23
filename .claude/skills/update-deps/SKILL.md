@@ -41,4 +41,5 @@ uv only (the guard hook blocks other tools).
 
 ## 4. Verify and ship
 `uv run pytest`, the `run-app` skill for a UI check, then `finish-task` with the changes under
-`Dependencies` in the CHANGELOG.
+`Dependencies` in the CHANGELOG. A new numpy, scipy or Python can move the yardsticks of
+`test_block_time.py`: compare its milliseconds with the old version before touching the limit.

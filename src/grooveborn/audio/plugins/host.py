@@ -20,7 +20,7 @@ from grooveborn.audio.plugins.base import PluginError, PluginInfo, PluginInstanc
 from grooveborn.core.devices import MAX_LISTED_PARAMS, PLUGIN, PLUGIN_TEXT
 from grooveborn.core.model import Device, is_number
 
-SILENT_BLOCKS = 400  # stop calling an idle instrument after ~4 s of silence (at 512-frame blocks)
+SILENT_BLOCKS = 400  # let an instrument rest after ~4 s of silence (at 512-frame blocks), see PluginInstrument
 NOT_SCANNED = "not-scanned"  # PluginDevice.error: the user's plug-in scan didn't find this plug-in
 
 type PluginLookup = Callable[[PluginInfo], PluginInfo | None]
@@ -70,8 +70,9 @@ class PluginDevice:
         self.values: dict[str, float] = {}
         self.ranges: dict[str, tuple[float, float]] = {}  # of every parameter the plug-in has, listed or not
         self.pending: deque = deque()  # (param id, value) to send with the next block
-        self.mirror: dict[int, float] = {}  # host-side automation to show in the plug-in GUI
+        self.mirror: dict[int, float] = {}  # host-side changes to show in the plug-in GUI
         self.max_block = max_block
+        self.offline = offline  # an export's copy: it has the same device id as the one in the window
         self.silent = 0
         wanted = device_info(device)
         try:
@@ -115,7 +116,8 @@ class PluginDevice:
             v = v if is_number(v) else p.default  # a NaN would reach the knobs and the project file
             self.values[str(p.id)] = v
             device.params[str(p.id)] = v
-        PLUGIN_TEXT[device.id] = lambda pid, v, i=inst: i.param_text(int(pid), v)
+        if not self.offline:
+            PLUGIN_TEXT[device.id] = lambda pid, v, i=inst: i.param_text(int(pid), v)
 
     # ---- UI thread -----------------------------------------------------------------------------
     def update(self, device: Device, samples=None) -> None:
@@ -134,7 +136,7 @@ class PluginDevice:
                 sent = self._accepted(k, v)
                 if sent is not None:
                     self.pending.append((int(k), sent))
-                    self.inst.set_param_ui(int(k), sent)
+                    self.mirror[int(k)] = sent  # idle() shows it: an export runs this outside the UI thread
 
     def set_tempo(self, bpm: float) -> None:
         pass
@@ -169,9 +171,15 @@ class PluginDevice:
         if self.inst is not None:
             self.inst.destroy()
             self.inst = None
-        PLUGIN_TEXT.pop(self.device_id, None)
+        if not self.offline:
+            PLUGIN_TEXT.pop(self.device_id, None)
 
     # ---- audio thread ---------------------------------------------------------------------------
+    def reset(self) -> None:
+        inst = self.inst
+        if inst is not None:
+            inst.reset()
+
     def set_param(self, pid: str, value: float) -> None:
         """Automation (audio thread)."""
         if self.values.get(pid) != value:
@@ -188,8 +196,8 @@ class PluginDevice:
             out.append((0, pid, v))
         return out
 
-    def _run(self, inp, n: int, notes: list, params: list) -> np.ndarray:
-        inst, mb = self.inst, self.max_block
+    def _run(self, inst: PluginInstance, inp, n: int, notes: list, params: list) -> np.ndarray:
+        mb = self.max_block
         if n <= mb:
             return inst.process(inp, n, notes, params, self.tbox)
         out = np.zeros((n, 2))
@@ -215,11 +223,12 @@ class PluginInstrument(PluginDevice):
         return bool(self.notes)
 
     def kill_all(self) -> None:
-        self.notes.clear()
+        self.reset()  # `notes` stays: the plug-in still has to hear that they are over (`Engine.reset_dsp`)
 
     def process(self, n: int, events: list) -> np.ndarray | None:
         notes = []
         for off, typ, key, pitch, vel in events:
+            off = min(off, n - 1)  # a loop that ends with the block: a plug-in may ignore what comes after it
             if typ == NOTE_ON:
                 old = self.notes.pop(key, None)
                 if old:
@@ -235,28 +244,25 @@ class PluginInstrument(PluginDevice):
                 for p, nid in self.notes.values():
                     notes.append((off, False, p, 0.0, nid))
                 self.notes.clear()
-        if self.inst is None:
+        inst = self.inst
+        if inst is None:
             return None
         params = self._params()
-        if not notes and not params and not self.notes and self.silent > SILENT_BLOCKS:
+        by_itself = self.tbox.playing or inst.editor_open  # a groove box, or the keyboard in the plug-in's window
+        if not (notes or params or self.notes or by_itself) and self.silent > SILENT_BLOCKS:
             return None
-        out = self._run(None, n, notes, params)
+        out = self._run(inst, None, n, notes, params)
         if self.notes or np.abs(out).max() > 1e-6:
             self.silent = 0
         else:
             self.silent += 1
-        return out
+        return out if self.silent <= SILENT_BLOCKS else None  # so the track's effects can rest, too
 
 
 class PluginEffect(PluginDevice):
-    def reset(self) -> None:
-        pass
-
     def process(self, x: np.ndarray) -> np.ndarray:
-        if self.inst is None:
-            return x
-        out = self._run(x, len(x), [], self._params())
-        return out
+        inst = self.inst
+        return x if inst is None else self._run(inst, x, len(x), [], self._params())
 
 
 def create_plugin(role: str, sr: int, device: Device, tbox: Transport, max_block: int, offline: bool,

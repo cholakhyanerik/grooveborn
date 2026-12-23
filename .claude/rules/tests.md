@@ -18,6 +18,8 @@ paths:
   `findChildren`) until a real event loop runs, unless the code also hides and unparents it.
 - Engine tests render offline (`Engine(..., realtime=False)`) and check sample-accurate timing, loops,
   mute/solo and that every effect stays finite.
+- Speed: a limit in milliseconds misses a slow loop on a fast computer and fails on a busy one. Limit the ratio to a
+  fixed piece of work timed next to the code instead, the fastest of several passes (`test_block_time.py`).
 - Every bug fix gets a test that fails without the fix. Every new feature gets a test of its behaviour.
 - Old project files: when the format changes, add a fixture saved in the old format and test that it
   still loads (rule 4).

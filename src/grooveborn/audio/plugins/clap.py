@@ -10,6 +10,7 @@ import math
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -206,6 +207,17 @@ _tls = threading.local()
 
 def _inst(ctx) -> ClapInstance | None:
     return _INSTANCES.get(ctx or 0)
+
+
+@contextmanager
+def _audio_thread():
+    """For calls that belong to the audio thread. Any thread may play its part, one at a time (the instance's lock);
+    a plug-in that hears "no" from `_h_is_audio_thread` may end the app."""
+    _tls.audio = True
+    try:
+        yield
+    finally:
+        _tls.audio = False
 
 
 @FN(None, C.c_void_p, C.c_uint32)
@@ -511,6 +523,12 @@ class ClapInstance(PluginInstance):
             finally:
                 _tls.audio = False
 
+    def reset(self) -> None:
+        with self._lock:
+            if self.p is not None and self._started and self.pc.reset:  # neither destroyed nor still unused
+                with _audio_thread():
+                    self.pc.reset(self.p)
+
     # ---- UI thread -------------------------------------------------------------------------------
     def params(self) -> list[ParamInfo]:
         if not self._params:
@@ -584,18 +602,18 @@ class ClapInstance(PluginInstance):
         self._window = clap_window(api.encode(), C.c_void_p(handle))
         g.set_parent(self.p, C.byref(self._window))
         g.show(self.p)
-        self._editor_open = True
+        self.editor_open = True
         return int(w.value), int(h.value)
 
     def editor_set_size(self, w: int, h: int) -> None:
-        if self._gui and getattr(self, "_editor_open", False) and self._gui.can_resize(self.p):
+        if self._gui and self.editor_open and self._gui.can_resize(self.p):
             self._gui.set_size(self.p, w, h)
 
     def close_editor(self) -> None:
-        if self._gui and getattr(self, "_editor_open", False):
+        if self._gui and self.editor_open:
             self._gui.hide(self.p)
             self._gui.destroy(self.p)
-            self._editor_open = False
+            self.editor_open = False
 
     def idle(self) -> None:
         if self.needs_main_callback and self.p is not None:
@@ -604,7 +622,8 @@ class ClapInstance(PluginInstance):
             if self._params and time.monotonic() - self._last_process > 0.2 and self._lock.acquire(blocking=False):
                 try:
                     self._events, self._ev_ptrs = [], []
-                    self._params.flush(self.p, C.byref(self.in_events), C.byref(self.out_events))
+                    with _audio_thread():
+                        self._params.flush(self.p, C.byref(self.in_events), C.byref(self.out_events))
                 finally:
                     self._lock.release()
 
@@ -614,7 +633,8 @@ class ClapInstance(PluginInstance):
         self.close_editor()
         with self._lock:
             if self._started:
-                self.pc.stop_processing(self.p)
+                with _audio_thread():
+                    self.pc.stop_processing(self.p)
                 self._started = False
             self.pc.deactivate(self.p)
             self.pc.destroy(self.p)

@@ -141,6 +141,36 @@ def test_export_worker_writes_mix_and_stems(window, tmp_path):
     wk.run()
     err, files = results[-1]
     assert err == "" and len(files) >= 4 and all(f.endswith(".flac") for f in files)
+    # A bus has no file of its own (it was always silent): each track's file has its reverb and delay in it
+    assert len(files) == sum(bool(t.clips) for t in project.tracks) and not any("Reverb" in f for f in files)
+
+
+def test_stems_have_what_a_plugin_plays_by_itself(window, tmp_path):
+    """A groove box needs no clips. It was in the mix, but had no stem."""
+    from mock_plugins import CLAP_SYNTH_PATH, install_clap_mocks
+
+    from grooveborn.audio.plugins import clap
+    from grooveborn.audio.plugins.base import find_scanned
+    from grooveborn.audio.plugins.host import plugin_device
+    from grooveborn.core.document import Document
+    from grooveborn.core.model import INSTRUMENT, Note
+    from grooveborn.ui.dialogs import EXPORT_FORMATS, RenderWorker
+
+    mock = install_clap_mocks()[CLAP_SYNTH_PATH]
+    synth = clap.describe(CLAP_SYNTH_PATH)[0]
+    doc = Document()
+    drums, box = doc.add_track(INSTRUMENT, "drums", "Drums"), doc.add_track(INSTRUMENT, name="Box")
+    doc.add_midi_clip(drums.id, 0, 1, [Note(36, 0, 0.25)])
+    box.instrument = plugin_device(synth)
+    opts = {"format": EXPORT_FORMATS[1], "sr": 44100, "range": "song", "tail": 0.0, "normalize": False, "stems": True,
+            "path": str(tmp_path / "song.wav")}
+    results = []
+    for level in (0.3, 0.0):  # it plays; and one that waits for notes gets no empty file
+        mock.groove = level
+        wk = RenderWorker(doc.project, opts, lambda wanted: find_scanned([synth], wanted))
+        wk.done.connect(lambda err, files: results.append((err, [Path(f).stem for f in files])))
+        wk.run()
+    assert results == [("", ["01 Drums", "02 Box"]), ("", ["01 Drums"])]
 
 
 def test_mouse_interactions_raise_nothing(window):

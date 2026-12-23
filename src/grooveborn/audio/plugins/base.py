@@ -75,7 +75,7 @@ class PluginInstance:
     """A loaded, activated plug-in. Subclasses implement one plug-in format.
 
     Threading: construction, params(), param_text(), state and editor calls run on
-    the UI thread; process() runs on the audio (or offline render) thread.
+    the UI thread; process() and reset() run on the audio (or offline render) thread.
     """
 
     info: PluginInfo
@@ -85,10 +85,14 @@ class PluginInstance:
         self.latency = 0
         self.needs_main_callback = False
         self.editor_resize = None  # callable(w, h) set by the editor window
+        self.editor_open = False
 
     # audio thread
     def process(self, inp: np.ndarray | None, n: int, notes: list, params: list, transport: Transport) -> np.ndarray:
         raise NotImplementedError
+
+    def reset(self) -> None:
+        """Clear the buffers and tails between two renders."""
 
     # UI thread
     def params(self) -> list[ParamInfo]:

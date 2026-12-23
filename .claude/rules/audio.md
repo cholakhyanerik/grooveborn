@@ -2,6 +2,7 @@
 paths:
   - "src/grooveborn/audio/**"
   - "tests/test_engine.py"
+  - "tests/test_block_time.py"
   - "tests/test_plugins.py"
   - "tests/mock_plugins.py"
 ---
@@ -14,6 +15,8 @@ paths:
 - Vectorise with numpy/scipy; every DSP function processes a whole block (`np.ndarray` of frames).
 - New DSP code goes in `audio/` (`dsp.py` helpers, `effects.py`, `instruments.py`).
 - Keep state in preallocated arrays sized for the maximum block; reuse buffers (`out=` arguments).
+- Nor may anything be imported there: scipy.signal took a second. `Engine.open_stream()` loads what is `lazy` first
+  (`dsp.load()`); `test_the_audio_callback_imports_nothing` watches the synth and all effects.
 
 ## Another project
 - `Engine.forget()` before `Document.reset()` (`MainWindow._switch_to()`): devices, saved plug-in states and renders of
@@ -33,6 +36,12 @@ paths:
   (`Project.clip_end()`, `Project.audio_seconds_between()`); `warp.py` holds the stretch/repitch DSP.
 - A loop shorter than `MIN_LOOP` samples isn't looped: every pass splits the block, and each piece renders alone.
 - A clip's `source_offset` may be negative (imports): silence until the audio begins, never a negative index.
+
+## Solo, buses and exports
+- Solo on a bus: the tracks that feed it are heard only through it (`TrackRuntime.direct`), and a soloed track with all
+  of its buses. A stem is a soloed track, so it has its reverb and delay in it, and buses get no stem of their own.
+- The music of an export ends at its last beat (`Engine.finish()`): held notes are released, clips end, and instruments
+  see a stopped transport. Effects and automation go on, because they shape the tail: a volume shaper, a fade.
 
 ## Warped audio in memory
 - A warped clip is rendered whole (8 bytes a frame) and kept while it plays, so nothing about its size may come from
@@ -59,6 +68,9 @@ paths:
   use those ids. New effect or instrument: follow the `add-device` skill.
 - Every effect must stay finite and bounded on silence, DC, full-scale noise and denormals
   (`test_all_effects_stable`).
+- One engine renders all stems: `Engine.reset_dsp()` must leave nothing of the render before. An effect's
+  `reset()` clears its state and nothing else, because `dirty` isn't set any more: an EQ that lost its filters there
+  ended the export (`test_renders_of_one_engine_dont_hear_each_other`).
 
 ## Plug-ins (`audio/plugins/`)
 - VST3 and CLAP hosts are pure `ctypes`; no compiled extension.
@@ -67,6 +79,12 @@ paths:
 - Device: `Device(kind="plugin")`, `data` = format, path, uid, name, role, `state` (base64),
   `pinfo` (JSON parameter list); `params` keyed by `str(param_id)`.
 - Call `engine.collect_plugin_states()` before saving or copying a project.
+- Between two renders a plug-in is reset the way its format has for it (CLAP `reset`, VST3 `setProcessing(false)`) and
+  hears that the notes it holds are over; so `kill_all()` must not forget them.
+- An instrument rests after `SILENT_BLOCKS` only while the transport stands still and its window is closed: some play by
+  themselves. Every event lies inside its block (offset < frames), or a plug-in may ignore it.
+- Threads: `set_param_ui()` is called only by `idle()` (UI thread), because `set_params()` also runs in an export's
+  worker. What CLAP marks [audio-thread] goes inside `_audio_thread()`, whichever thread calls it.
 - Values from the project reach a plug-in only through `PluginDevice._accepted()`: a parameter it has, in its range.
   A plug-in can report NaN: `_publish()` leaves such parameters out, `devices._parameter_rows()` reads the stored list
   (`pinfo`) for the knobs and the menus and skips damaged rows: anything but [whole id, text, numbers…].
@@ -96,8 +114,18 @@ paths:
   grows with them, and an odd rate (47,999 Hz) gets the nearest small ratio; every standard pair stays exact.
 
 ## Speed checks
-- `uv run pytest tests/test_engine.py` must stay green; render time must not grow (block-time
-  benchmark: see TASKS.md).
+- The time of a block must not grow. `uv run pytest tests/test_block_time.py` renders the demo's busiest bars and prints
+  the mean in ms, its share of the block budget, the heaviest block (the fastest of its three passes, so a stall doesn't
+  show), and the mean in yardsticks: a fixed piece of numpy/scipy work, timed between the blocks. Compare the means.
+- Milliseconds compare only on the same quiet computer. Yardsticks hold within about 15 % on a busy one and in CI's
+  logs, but a new numpy, scipy or Python can move them: then find the new usual value, and the limit with it.
+- It fails from `MAX_YARDSTICKS` on: a slow loop over the samples in one effect is enough (7.6 and more in those tried),
+  a cheap one is not, so compare the means. Raise the limit only for a feature that is worth it, with the numbers in the
+  CHANGELOG. The budget says little about the engine: with a filter written as a Python loop the demo took a third of
+  it.
+- The demo plays drums, synths, chorus, reverb, delay and limiter. Everything else (other effects, the sampler, audio
+  clips, automation, plug-ins) needs a project of its own and `block_times()` from that file. Before its `rebuild()`:
+  `eng.warp.synchronous = True`, `eng.plugin_lookup` (without it plug-ins are bypassed), and the project's loop off.
 - Profile a hot path before optimising it; record the before/after numbers in the CHANGELOG entry.
 
 ## Pitfalls

@@ -753,6 +753,13 @@ class Vst3Instance(PluginInstance):
                 return np.repeat(outs[0, :n, None], 2, axis=1).astype(np.float64)
             return outs[:2, :n].T.astype(np.float64)
 
+    def reset(self) -> None:
+        """VST3 plug-ins may clear their buffers when processing stops; the next process() starts it again."""
+        with self._lock:
+            if self.component and self._processing:
+                vcall(self.processor, A_SETPROCESSING, C.c_int32, (C.c_uint8, 0))
+                self._processing = False
+
     # ---- UI thread -------------------------------------------------------------------------------------
     def params(self) -> list[ParamInfo]:
         if self._params_cache is not None:
@@ -835,7 +842,7 @@ class Vst3Instance(PluginInstance):
         if vcall(view, V_ATTACHED, C.c_int32, (C.c_void_p, handle), (C.c_char_p, ptype)) != OK:
             release(view)
             return None
-        self._view = view
+        self._view, self.editor_open = view, True
         r = ViewRect()
         vcall(view, V_GETSIZE, C.c_int32, (C.POINTER(ViewRect), C.byref(r)))
         return max(100, r.right - r.left), max(60, r.bottom - r.top)
@@ -850,7 +857,7 @@ class Vst3Instance(PluginInstance):
             vcall(self._view, V_REMOVED, C.c_int32)
             vcall(self._view, V_SETFRAME, C.c_int32, (C.c_void_p, None))
             release(self._view)
-            self._view = None
+            self._view, self.editor_open = None, False
 
     def destroy(self) -> None:
         if not self.component:

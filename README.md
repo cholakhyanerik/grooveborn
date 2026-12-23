@@ -78,7 +78,7 @@ src/grooveborn/
 packaging/   PyInstaller spec, MSIX manifest + build script, icons
 store/       Microsoft Store listing texts and screenshots
 web/         privacy-policy website (Cloudflare Workers static assets)
-tests/       pytest suite (core, engine, plug-in mocks, i18n, UI smoke tests, packaging, website, Claude tooling)
+tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, packaging, website, Claude tooling)
 .claude/     Claude Code agents, skills, hooks and path-scoped rules
 ```
 

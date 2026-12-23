@@ -27,6 +27,11 @@ class _ClapMock:
         self.processed = 0
         self.last_tempo = 0.0
         self.push_out = None  # (param id, value) to emit as an output event once
+        self.resets = 0  # counted only: its notes go on, as in a plug-in that ignores the call
+        self.groove = 0.0  # level of what it plays by itself while the transport runs
+        self.duck = 1.0  # an effect's gain while the transport runs
+        self.late = 0  # events that came at or after the end of their block
+        self.audio_thread: dict[str, bool] = {}  # what the host said in the calls that belong to the audio thread
         self.alive = []
         feats = (C.c_char_p * 3)(b"instrument" if instrument else b"audio-effect", b"stereo", None)
         self.alive.append(feats)
@@ -39,8 +44,8 @@ class _ClapMock:
             activate=CL.FN(CL.BOOL, P, C.c_double, C.c_uint32, C.c_uint32)(self._activate),
             deactivate=CL.FN(None, P)(lambda p: None),
             start=CL.FN(CL.BOOL, P)(lambda p: True),
-            stop=CL.FN(None, P)(lambda p: None),
-            reset=CL.FN(None, P)(lambda p: None),
+            stop=CL.FN(None, P)(lambda p: self._note_thread("stop_processing")),
+            reset=CL.FN(None, P)(self._reset),
             process=CL.FN(C.c_int32, P, C.POINTER(CL.clap_process))(self._process),
             get_ext=CL.FN(C.c_void_p, P, C.c_char_p)(self._get_ext),
             main=CL.FN(None, P)(lambda p: None),
@@ -55,7 +60,8 @@ class _ClapMock:
             CL.FN(CL.BOOL, P, C.c_uint32, C.POINTER(C.c_double))(self._param_value),
             CL.FN(CL.BOOL, P, C.c_uint32, C.c_double, C.c_void_p, C.c_uint32)(self._value_to_text),
             CL.FN(CL.BOOL, P, C.c_uint32, C.c_char_p, C.POINTER(C.c_double))(lambda *a: False),
-            CL.FN(None, P, C.POINTER(CL.clap_input_events), C.POINTER(CL.clap_output_events))(lambda *a: None),
+            CL.FN(None, P, C.POINTER(CL.clap_input_events), C.POINTER(CL.clap_output_events))(
+                lambda *a: self._note_thread("flush")),
         )
         self.state = CL.clap_plugin_state(
             CL.FN(CL.BOOL, P, C.POINTER(CL.clap_ostream))(self._save),
@@ -81,6 +87,13 @@ class _ClapMock:
     def _activate(self, p, sr, mn, mx):
         self.activated = (sr, mn, mx)
         return True
+
+    def _note_thread(self, call: str) -> None:
+        self.audio_thread[call] = CL._h_is_audio_thread(None)
+
+    def _reset(self, p):
+        self.resets += 1
+        self._note_thread("reset")
 
     def _get_ext(self, p, ext):
         if ext == b"clap.params":
@@ -126,6 +139,7 @@ class _ClapMock:
         for i in range(ev.size(pr.in_events)):
             h = C.cast(ev.get(pr.in_events, i), C.POINTER(CL.clap_event_header)).contents
             events.append(h)
+            self.late += h.time >= n
             if h.type == CL.EVENT_PARAM_VALUE:
                 pv = C.cast(C.pointer(h), C.POINTER(CL.clap_event_param_value)).contents
                 if pv.param_id == 7:
@@ -136,10 +150,13 @@ class _ClapMock:
             elif h.type == CL.EVENT_NOTE_OFF:
                 ne = C.cast(C.pointer(h), C.POINTER(CL.clap_event_note)).contents
                 self.notes.pop(ne.key, None)
+        groove, duck = 0.0, 1.0
         if pr.transport:
             self.last_tempo = pr.transport.contents.tempo
+            if pr.transport.contents.flags & 1 << 4:  # CLAP_TRANSPORT_IS_PLAYING
+                groove, duck = self.groove, self.duck
         out = pr.audio_outputs[0]
-        level = sum(self.notes.values())
+        level = sum(self.notes.values()) + groove
         for ch in range(out.channel_count):
             o = out.data32[ch]
             if self.instrument:
@@ -148,7 +165,7 @@ class _ClapMock:
             else:
                 inp = pr.audio_inputs[0].data32[ch]
                 for i in range(n):
-                    o[i] = inp[i] * self.gain
+                    o[i] = inp[i] * self.gain * duck
         if self.push_out is not None:
             pid, v = self.push_out
             self.push_out = None
@@ -199,6 +216,7 @@ class Vst3Mock:
         self.handler = None
         self.active = False
         self.processing = False
+        self.stops = 0  # setProcessing(false): where a VST3 plug-in clears its buffers
         self.tempo = 0.0
         self.events_seen = 0
         g: dict = {}
@@ -320,6 +338,7 @@ class Vst3Mock:
 
     def _set_processing(self, t, state):
         self.processing = bool(state)
+        self.stops += not state
         return OK
 
     def _process(self, t, data):

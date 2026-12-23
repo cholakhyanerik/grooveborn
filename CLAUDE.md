@@ -26,7 +26,7 @@ src/grooveborn/
   ui/           main_window, arrangement, piano_roll, step_seq, mixer, devices, browser, dialogs, transport,
                 widgets, plugins_ui, context (Document -> Engine -> views), theme (design tokens + stylesheet)
   i18n.py, i18n_strings.py   tr("key") and the hy / ru / en tables
-tests/          core, engine, plug-in mocks, headless UI, i18n, packaging, website, Claude tooling
+tests/          core, engine, block time, plug-in mocks, headless UI, i18n, packaging, website, Claude tooling
 packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
 store/          Microsoft Store listing (en/ru/hy), screenshots
 web/            the privacy-policy website (hy/ru/en): Cloudflare Workers static assets, Wrangler pinned

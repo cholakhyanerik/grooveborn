@@ -3,6 +3,41 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-23 (GB-8)
+
+- **GB-1 skipped again (no browser tool); GB-8 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.
+- **The block time has a limit of 7 "yardsticks", a fixed piece of numpy/scipy work timed between the blocks.** *Why:*
+  the card asked for a generous share of the block budget. But a filter written as a Python loop takes 33 % of it on
+  this computer, 39 % on CI's macOS and 41 % on its Ubuntu, while a healthy engine takes 23 % on CI's Windows and twice
+  its usual time on a busy computer: no share tells them apart. The yardstick slows down with the computer: a block
+  takes 4.7 to 5.4 of them on all four systems, quiet or busy, and 7.6 or more with a slow loop in a single effect. A
+  cheap loop still passes (GB-34).
+- **The budget stays as the second limit, all of it instead of half.** *Why:* the yardsticks notice a slower engine long
+  before half of the budget does, and a busy CI runner could reach that half without any change.
+- **The fastest of three passes counts for each block, and only the mean has a limit.** *Why:* other programs can only
+  make a block slower; the worst block of a single pass was anywhere between 2.7 and 12.5 ms.
+- **The numbers are printed on every run, not only when it fails.** *Why:* CI's logs then keep a record for free.
+- **One manual CI run on a temporary branch, before the push.** *Why:* the limit must hold on macOS too, which an
+  ordinary push doesn't run (rule 11); a wrong guess would have shown up as a red Dependabot PR.
+- **The bugs that the reviews found in the engine, the export and the plug-in hosts were fixed in this version** (rule
+  6): they are in the CHANGELOG.
+- **Plug-ins are reset between renders with their format's own call, besides hearing that their notes are over.** *Why:*
+  the note-offs alone leave the release and the reverb of one stem in the next. VST3's `setActive` would clear more, but
+  it belongs to the UI thread, and an export renders in a worker.
+- **The music of an export ends at its last beat; effects and automation go on in the tail.** *Why:* after an exported
+  loop the song played on. Stopping the whole transport would lose a fade that lies after the last clip and let a volume
+  shaper jump to its resting level there; both worked before (rule 4).
+- **Solo on a bus: the tracks that feed it are heard only through it.** *Why:* other DAWs do the same; here the solo
+  muted those tracks, and the bus with them.
+- **Buses get no stem of their own.** *Why:* those files were always silent, and every track's stem has its reverb and
+  delay in it. A file for the bus would bring them a second time.
+- **A plug-in instrument is called as long as the song plays or its window is open, even if it is silent.** *Why:*
+  nothing tells the host that a groove box is about to start, or that a key in the plug-in's window was clicked. It
+  costs 5 µs a block for each silent plug-in, besides its own work, and the effects of its track still rest.
+- **scipy.signal is loaded when the sound card opens, not when the program starts.** *Why:* it takes about a second
+  here. A song with drums loads it before the window shows; without them, the window is on the screen by then.
+- **Version 0.1.8 (patch).** *Why:* fixes and tests, no new feature.
+
 ## 2026-12-23 (GB-7)
 
 - **GB-1 skipped again (no browser tool); GB-7 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.

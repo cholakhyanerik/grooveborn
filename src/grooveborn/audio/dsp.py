@@ -81,6 +81,11 @@ def onepole_lp(x: np.ndarray, coef: float, state: np.ndarray):
     return sps.lfilter([1.0 - coef], [1.0, -coef], x, axis=0, zi=state)
 
 
+def load() -> None:
+    """Import scipy.signal now: at its first use, in the audio callback, the sound would stop for about a second."""
+    onepole_lp(np.zeros((1, 2)), 0.0, np.zeros((1, 2)))
+
+
 MAX_RESAMPLE_TERM = 4096  # 768 kHz -> 44.1 kHz is 2560/147: every standard pair of rates stays exact
 
 

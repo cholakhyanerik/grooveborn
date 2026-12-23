@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 lazy import soundfile as sf
 
 from grooveborn import APP_NAME, REPO_URL, SPONSORS_URL, __version__
+from grooveborn.core.devices import PLUGIN
 from grooveborn.core.model import safe_file_stem
 from grooveborn.i18n import tr
 from grooveborn.ui.widgets import draw_logo, plain_label
@@ -223,14 +224,15 @@ class RenderWorker(QThread):
                 a, b = p.loop_start, p.loop_end
             else:
                 a, b = 0.0, max(p.content_end(), p.beats_per_bar())
-            jobs = [(None, Path(o["path"]))]
+            jobs, by_itself = [(None, Path(o["path"]))], set()
             if o["stems"]:
                 base = Path(o["path"])
                 folder = base.with_suffix("")
                 folder.mkdir(parents=True, exist_ok=True)
                 safe = lambda s: "".join(ch for ch in s if ch.isalnum() or ch in " -_").strip() or "Track"  # noqa: E731
-                jobs = [(t.id, folder / f"{i + 1:02d} {safe(t.name)}{base.suffix}")
-                        for i, t in enumerate(p.tracks) if t.clips or t.kind == "bus"]
+                by_itself = {t.id for t in p.tracks if not t.clips and t.instrument and t.instrument.kind == PLUGIN}
+                jobs = [(t.id, folder / f"{i + 1:02d} {safe(t.name)}{base.suffix}")  # with what its buses give back
+                        for i, t in enumerate(p.tracks) if t.clips or t.id in by_itself]
             written = []
             _label, ext, fmt, subtype = o["format"]
             for j, (tid, path) in enumerate(jobs):
@@ -241,10 +243,11 @@ class RenderWorker(QThread):
                 if self.cancelled:
                     self.done.emit("cancelled", written)
                     return
-                if o["normalize"]:
-                    peak = float(np.abs(audio).max())
-                    if peak > 1e-6:
-                        audio = audio * (10 ** (-0.3 / 20) / peak)
+                peak = float(np.abs(audio).max(initial=0.0))
+                if tid in by_itself and peak < 1e-6:  # it waits for notes and has none
+                    continue
+                if o["normalize"] and peak > 1e-6:
+                    audio = audio * (10 ** (-0.3 / 20) / peak)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 sf.write(str(path), audio, o["sr"], subtype=subtype, format=fmt)
                 written.append(str(path))

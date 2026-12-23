@@ -97,6 +97,7 @@ class TrackRuntime:
         self.volume_db = 0.0
         self.pan = 0.0
         self.audible = True
+        self.direct = True  # False: heard only through soloed buses that it feeds
         self.sends: list[tuple[str, float]] = []
         self.peak = np.zeros(2)
         self.tail_left = 0
@@ -130,6 +131,7 @@ class Engine:
         self.block = block
         self.realtime = realtime
         self.playing = False
+        self.tail = False  # the music has ended (`finish`)
         self.pos = 0
         self.metronome = False
         self.metronome_gain = 0.5
@@ -201,7 +203,7 @@ class Engine:
         self._notes_left = MAX_NOTES
         tm = p.tempo_map()
         base = Snapshot(p.bpm, tm, self.sr, p.numerator, p.denominator, p.beats_per_bar())
-        any_solo = any(t.solo for t in p.tracks)
+        any_solo, buses = any(t.solo for t in p.tracks), {b.id: b for b in p.buses()}
         ordered = [t for t in p.tracks if t.kind != BUS] + [t for t in p.tracks if t.kind == BUS]
         runtimes: dict[str, TrackRuntime] = {}
         order = []
@@ -209,10 +211,10 @@ class Engine:
             for t in ordered:
                 rt = runtimes[t.id] = self.runtimes.get(t.id) or TrackRuntime(t.id, t.kind)
                 self._sync_devices(rt, t, p)
-                self._sync_mix(rt, t, p, any_solo)
+                self._sync_mix(rt, t, buses, any_solo)
                 order.append((self._compile(t, p, base), rt))
             self._sync_devices(self.master, p.master, p)
-            self._sync_mix(self.master, p.master, p, False)
+            self._sync_mix(self.master, p.master, buses, False)
         except Exception:  # out of memory, say: `Document.reset()` goes back to the project that was open
             for tid, rt in runtimes.items():
                 if tid not in self.runtimes:
@@ -235,14 +237,14 @@ class Engine:
 
     def sync_params(self, p: Project) -> None:
         """Cheap update of mixer and device parameters (no recompilation)."""
-        any_solo = any(t.solo for t in p.tracks)
+        any_solo, buses = any(t.solo for t in p.tracks), {b.id: b for b in p.buses()}
         for t in p.tracks:
             rt = self.runtimes.get(t.id)
             if rt is None:
                 continue
-            self._sync_mix(rt, t, p, any_solo)
+            self._sync_mix(rt, t, buses, any_solo)
             self._sync_device_params(rt, t)
-        self._sync_mix(self.master, p.master, p, False)
+        self._sync_mix(self.master, p.master, buses, False)
         self._sync_device_params(self.master, p.master)
 
     @property
@@ -373,12 +375,15 @@ class Engine:
                 new.append((did, eff, _en))
         rt.effects = new
 
-    def _sync_mix(self, rt: TrackRuntime, t: Track, p: Project, any_solo: bool) -> None:
+    def _sync_mix(self, rt: TrackRuntime, t: Track, buses: dict[str, Track], any_solo: bool) -> None:
         rt.volume_db, rt.pan = t.volume_db, t.pan
-        rt.audible = not t.mute and (not any_solo or t.solo or t.kind in (BUS, "master"))
+        sends = [(bid, lvl) for bid, lvl in t.sends.items() if bid in buses and lvl > 1e-4 and bid != t.id]
+        rt.direct = not any_solo or t.solo or t.kind in (BUS, "master")
+        if not rt.direct:
+            sends = [(bid, lvl) for bid, lvl in sends if buses[bid].solo]
+        rt.audible = not t.mute and (rt.direct or bool(sends))
         rt.apply_mix()
-        bus_ids = {b.id for b in p.buses()}
-        rt.sends = [(bid, lvl) for bid, lvl in t.sends.items() if bid in bus_ids and lvl > 1e-4 and bid != t.id]
+        rt.sends = sends
 
     def _compile_automation(self, t: Track, snap: Snapshot) -> list:
         out = []
@@ -437,7 +442,11 @@ class Engine:
 
     # ---- transport (UI thread) ---------------------------------------------------
     def play(self) -> None:
-        self.playing = True
+        self.playing, self.tail = True, False
+
+    def finish(self) -> None:
+        """The music ends here (offline renders): what sounds rings out, still shaped by effects and automation."""
+        self.tail = self._all_off = True
 
     def stop(self) -> None:
         self.playing = False
@@ -579,6 +588,8 @@ class Engine:
                     wraps.append(off)
             self.pos = pos
         block_pos = segs[0][0] if segs else self.pos
+        if self.tail:
+            segs = []  # no more notes and clips
         self._update_transport(snap, playing, block_pos)
 
         out = np.zeros((frames, 2))
@@ -598,7 +609,9 @@ class Engine:
                 ev += live.get(plan.id, ())
                 if ev:
                     ev.sort(key=lambda e: (e[0], 0 if e[1] in (ALL_OFF, KILL) else 1 + e[1]))
+                self.tbox.playing = playing and not self.tail  # a groove box stops with the music, effects go on
                 buf = rt.instrument.process(frames, ev)
+                self.tbox.playing = playing
             elif plan.kind == AUDIO and segs and plan.audio:
                 buf = self._audio(plan, segs, frames)
             elif plan.kind == BUS:
@@ -624,7 +637,8 @@ class Engine:
                     bus_in[bid] += buf * lvl
                 else:
                     bus_in[bid] = buf * lvl
-            out += buf
+            if rt.direct:
+                out += buf
 
         if playing and snap.master_automation:
             self._apply_automation(master, snap.master_automation, block_pos)
@@ -672,7 +686,8 @@ class Engine:
                     eff.set_tempo(q)
 
     def reset_dsp(self) -> None:
-        """Silence voices, clicks and effect tails (offline renders)."""
+        """Silence voices, clicks and effect tails (offline renders). With the ALL_OFF of the next block, plug-ins hear
+        that the notes they hold are over."""
         for rt in [*self.runtimes.values(), self.master]:
             if rt.instrument is not None:
                 rt.instrument.kill_all()
@@ -697,6 +712,7 @@ class Engine:
         if block:
             self.block = block
         try:
+            dsp.load()
             self.stream = sd.OutputStream(samplerate=self.sr, blocksize=self.block, device=device,
                                           channels=2, dtype="float32", callback=self._callback,
                                           latency="low")
@@ -861,11 +877,14 @@ class OfflineRenderer:
         eng.set_position(start_beat)
         eng.play()
         snap = eng.snapshot
-        total = int(snap.sample(end_beat) - snap.sample(start_beat)) + int(tail_seconds * eng.sr)
+        music = int(snap.sample(end_beat) - snap.sample(start_beat))
+        total = music + int(tail_seconds * eng.sr)
         out = np.zeros((max(0, total), 2), np.float32)
         done = 0
         while done < total:
-            n = min(self.block, total - done)
+            if done >= music and not eng.tail:
+                eng.finish()
+            n = min(self.block, (total if eng.tail else music) - done)
             out[done:done + n] = eng.process(n)
             done += n
             if progress is not None and not progress(done / total):

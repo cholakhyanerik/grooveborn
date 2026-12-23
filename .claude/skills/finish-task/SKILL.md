@@ -9,7 +9,8 @@ argument-hint: "[GB-id]"
 Do every step, in order, without asking the user (rules 7, 8, 12). All docs in English.
 
 1. **Verify.** `uv run pytest` passes. UI changed? Run the `run-app` skill and look at the screenshots
-   in hy, ru and en. Audio changed? Render the demo (`test_engine.py`) and compare block time.
+   in hy, ru and en. Audio changed? Compare the block time before and after
+   (`uv run pytest tests/test_block_time.py`, `audio.md`).
 2. **Review.** Beyond a trivial change, run the `code-reviewer` subagent; add `security-auditor` when
    file loading, plug-ins, subprocesses, dependencies, packaging, workflows, hooks or `web/` changed, and
    `perf-auditor` for audio or painting code. Fix every `blocker`/`should-fix` and `critical`/`high`/

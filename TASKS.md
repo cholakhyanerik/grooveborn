@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-33
+**Next free id:** GB-35
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -60,13 +60,6 @@ The packaged app runs from a read-only install folder with its own app-data: pat
       first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
 
-### GB-8 · Engine block-time benchmark in the tests
-`perf` · `P1` · `S` · PERF · depends on: —
-Rule 3 says block time must not get worse, but nothing measures it yet.
-- [ ] a test renders the demo offline for N blocks and checks the mean block time against a generous share
-      of the block budget (stable on CI); prints mean and worst
-- [ ] `audio.md` and `perf-auditor` point to it
-
 ### GB-32 · Mixer: an edit builds only the strips it changed
 `perf` · `P2` · `S` · PERF · depends on: —
 Adding, moving, duplicating or undoing a track builds every mixer strip anew, even while the mixer isn't shown: 0.2 s with
@@ -74,6 +67,15 @@ Adding, moving, duplicating or undoing a track builds every mixer strip anew, ev
 - [ ] `MixerPanel.rebuild()` keeps the strips whose track, effects and buses didn't change, puts them in the new order and
       builds only the others; the focus still never lands in the tempo box (`clear_layout`)
 - [ ] a test counts the strips built by add, move, duplicate, delete and undo; times before and after in the CHANGELOG
+
+### GB-34 · A limit on Python loops in the audio code, without a clock
+`perf` · `P2` · `S` · PERF · depends on: —
+`test_block_time.py` plays the demo: a loop over the samples in the EQ, filter, compressor, distortion, utility,
+sampler, audio clips or automation goes unnoticed, and so does a cheap one anywhere.
+- [ ] a test counts the Python lines that `audio/` runs for a block (`sys.monitoring`), in a project with every built-in
+      device, an audio clip with fades and an automation lane
+- [ ] its limit leaves room for notes and voices, but not for 512 lines more: tried with such a loop in each device
+- [ ] `audio.md` and `add-device` point to it
 
 ### GB-9 · Count-in before recording
 `feature` · `P1` · `S` · REC · depends on: —
@@ -108,7 +110,7 @@ Adding, moving, duplicating or undoing a track builds every mixer strip anew, ev
 ### GB-15 · Plug-in delay compensation: align tracks
 `feature` · `P1` · `S` · MIX · depends on: GB-14
 - [ ] the engine delays shorter chains so every track reaches the master aligned; sends too
-- [ ] block-time impact measured (GB-8); engine test with a mock latency
+- [ ] block-time impact measured (`test_block_time.py`); engine test with a mock latency
 
 ### GB-16 · Adopt ruff: safe automatic fixes
 `chore` · `P2` · `S` · QUALITY · depends on: —
@@ -141,12 +143,13 @@ ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
 - [ ] README download section
 
 ### GB-30 · Warped clips play straight from their audio while editing
-`perf` · `P2` · `S` · PERF · depends on: GB-8
+`perf` · `P2` · `S` · PERF · depends on: —
 A tempo change renders every warped clip again on the UI thread before anything else happens: with 10 minutes of them
 the window stops for about 2 s at each step of a drag, and opening such a project waits as long.
 - [ ] `repitch` clips and the placeholder of a `stretch` clip are read from the source in `Engine.process()` (interpolated
       per block, nothing allocated); only finished stretches are kept in memory
-- [ ] a test compares the sound with `warp.render_repitch()`; block time measured (GB-8); `audio.md` updated
+- [ ] a test compares the sound with `warp.render_repitch()`; block time measured
+      (`block_times()` in `test_block_time.py`); `audio.md` updated
 
 ### GB-22 · GitHub Actions: allow only pinned actions
 `security` · `P3` · `XS` · SEC · depends on: —
@@ -184,6 +187,16 @@ Only the first tempo of a MIDI file is read; a song that slows down or speeds up
 The Store screenshots show a cutoff automation lane on the Pad; the demo a new user opens has none.
 - [ ] `build_demo` adds the sweep from `snap.py`'s `PAD_SWEEP` (lane visible); `snap.py` stops adding its own
 - [ ] it sounds right in the demo (listen to a render); test that the demo has the lane; Store pictures rendered again
+
+### GB-33 · The test suite runs in parallel parts
+`test` · `P3` · `S` · QUALITY · depends on: —
+The Stop hook runs the whole suite whenever code changed, one test after the other: 27 to 30 s on CI's Windows. The
+files don't depend on each other. The longest, `test_ui.py`, takes 15 s here.
+- [ ] `uv run pytest` or the Stop hook uses several processes (pytest-xdist, or parts that the hook starts itself), each
+      with its own temp folder and without the shared cache
+- [ ] `test_ui.py` split into files that build their own window; `test_keys_go_to_the_arrangement_at_start` stays the
+      first test of one
+- [ ] as many tests run as before; `test_block_time.py` keeps its limit beside the others; time before and after
 
 ---
 

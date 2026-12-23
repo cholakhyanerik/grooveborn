@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import time
 
 import numpy as np
@@ -5,10 +7,11 @@ import pytest
 
 from grooveborn.audio import warp
 from grooveborn.audio.effects import EFFECT_CLASSES
-from grooveborn.audio.engine import Engine, WarpMemoryError, render_offline
+from grooveborn.audio.engine import Engine, OfflineRenderer, WarpMemoryError, render_offline
 from grooveborn.audio.samples import SampleStore
+from grooveborn.core.devices import make_device
 from grooveborn.core.document import Document
-from grooveborn.core.model import AUDIO, INSTRUMENT, AudioClip, Note, Sample
+from grooveborn.core.model import AUDIO, BUS, INSTRUMENT, AudioClip, Note, Sample
 from grooveborn.core.presets import build_demo
 
 SR = 48000
@@ -76,6 +79,120 @@ def test_all_effects_stable():
             y = fx.process(x[:512] if kind != "delay" else x)
         assert y.shape[1] == 2 and np.isfinite(y).all(), kind
         assert np.abs(y).max() < 8, kind
+
+
+@pytest.mark.parametrize("kind", EFFECT_CLASSES)
+def test_renders_of_one_engine_dont_hear_each_other(kind):
+    """One engine renders all stems. With an EQ in use, the second file failed."""
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "drums")
+    t.effects = [make_device(kind, **{"mid_gain": 6.0} if kind == "eq3" else {})]
+    doc.add_midi_clip(t.id, 0, 4, [Note(38, 0.0, 0.25, 1.0), Note(49, 0.9, 0.25, 1.0)])  # it ends on a ringing crash
+    r = OfflineRenderer(doc.project, SampleStore(SR), SR)
+    first, second = r.render(0, 1, 0.0), r.render(0, 1, 0.0)
+    r.close()
+    assert np.abs(first).max() > 0.01 and np.array_equal(first, second)
+
+
+def _render(doc: Document, start: float, end: float, tail: float = 0.0, solo: str | None = None) -> np.ndarray:
+    return render_offline(doc.project, _store(), SR, start, end, tail, solo_track=solo)[:, 0]
+
+
+def _store() -> SampleStore:
+    store = SampleStore(SR)
+    store.put("take.wav", np.full((SR * 8, 2), 0.25, np.float32))
+    return store
+
+
+def test_the_music_after_an_exported_loop_is_not_in_the_file():
+    """The song went on under the tail: the first two seconds after the loop were at the end of the file."""
+    doc = Document()
+    drums, vox, synth = doc.add_track(INSTRUMENT, "drums"), doc.add_track(AUDIO), doc.add_track(INSTRUMENT, "synth")
+    beat = doc.add_midi_clip(drums.id, 0, 8, [Note(36, 0.0, 0.25, 1.0)])
+    doc.project.samples["s"] = Sample("s", "take", "take.wav")
+    vox.clips = [AudioClip("c", "s", 2.0, 0.0, 4.0)]
+    alone = _render(doc, 0, 4, 2.0)
+    assert alone[2 * SR - 1] == 0.25 and not alone[2 * SR:].any()  # the clip ends with the loop
+    doc.project.patterns[beat.pattern_id].notes.append(Note(36, 4.5, 0.25, 1.0))
+    assert np.array_equal(_render(doc, 0, 4, 2.0), alone)
+    doc.project.tracks = [synth]
+    synth.instrument.params["amp_r"] = 0.2
+    doc.add_midi_clip(synth.id, 0, 8, [Note(60, 3.0, 5.0)])
+    out = np.abs(_render(doc, 0, 4, 1.0))
+    assert out[2 * SR - 4800:2 * SR].max() > 0.05 < out[2 * SR:2 * SR + 480].max()  # the note is released there…
+    assert not out[2 * SR + SR // 4:].any()  # …and rings out
+
+
+def test_a_fade_after_the_last_clip_still_shapes_the_tail():
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "drums")
+    doc.add_midi_clip(t.id, 0, 4, [Note(49, 3.75, 0.25, 1.0)])  # a crash that rings over the end
+    assert np.abs(_render(doc, 0, 4, 1.0)[int(2.6 * SR):]).max() > 0.001
+    doc.automation_lane(t.id, "volume").points[:] = [(4.0, 0.0), (5.0, -90.0)]
+    assert not _render(doc, 0, 4, 1.0)[int(2.6 * SR):].any()
+
+
+def test_a_soloed_bus_is_heard_with_what_feeds_it():
+    """Solo on a bus muted the tracks that send to it, and with them the bus."""
+    doc = Document()
+    a, b = doc.add_track(BUS, name="A"), doc.add_track(BUS, name="B")
+    drums, other = doc.add_track(INSTRUMENT, "drums"), doc.add_track(INSTRUMENT, "drums")
+    doc.add_midi_clip(drums.id, 0, 1, [Note(36, 0.0, 0.25, 1.0)])
+    doc.add_midi_clip(other.id, 0, 1, [Note(38, 0.0, 0.25, 1.0)])
+    drums.volume_db = other.volume_db = -20.0
+    drums.sends = {a.id: 0.5, b.id: 0.25}
+
+    def heard(*soloed) -> np.ndarray:
+        for t in doc.project.tracks:
+            t.solo = t in soloed
+        return _render(doc, 0, 1)
+
+    kick = heard(drums) / 1.75  # its own sound, and what comes back from both buses
+    assert np.abs(kick).max() > 0.02
+    assert np.allclose(heard(a), 0.5 * kick, atol=1e-6) and np.allclose(heard(b), 0.25 * kick, atol=1e-6)
+    assert np.allclose(heard(a, b), 0.75 * kick, atol=1e-6) and np.allclose(heard(a, drums), 1.75 * kick, atol=1e-6)
+    snare = heard(other)
+    assert np.allclose(heard(other, a), snare + 0.5 * kick, atol=1e-6)
+    drums.mute = True
+    assert not heard(a).any()
+
+
+CALLBACK = """
+import sys
+from types import SimpleNamespace as Fake
+
+import numpy as np
+
+from grooveborn.audio import effects, engine
+from grooveborn.audio.samples import SampleStore
+from grooveborn.core.devices import make_device
+from grooveborn.core.document import Document
+from grooveborn.core.model import INSTRUMENT, Note
+
+nothing = lambda: None
+engine.sd = Fake(query_devices=lambda _device: {"name": "", "hostapi": 0}, query_hostapis=lambda _api: {"name": ""},
+                 OutputStream=lambda **kw: Fake(**kw | {"latency": 0.0}, start=nothing, stop=nothing, close=nothing))
+doc = Document()
+t = doc.add_track(INSTRUMENT, "synth")
+t.effects = [make_device(kind) for kind in effects.EFFECT_CLASSES] + [make_device("eq3", mid_gain=6.0)]
+doc.add_midi_clip(t.id, 0, 4, [Note(60, 0, 4)])
+eng = engine.Engine(SampleStore(48000))
+eng.rebuild(doc.project)
+assert eng.open_stream(), eng.error
+eng.play()
+loaded, out = set(sys.modules), np.zeros((512, 2), np.float32)
+for _ in range(20):
+    eng.stream.callback(out, 512, None, None)
+assert out.any() and not eng.error, eng.error
+print(*sorted(set(sys.modules) - loaded))
+"""
+
+
+def test_the_audio_callback_imports_nothing():
+    """The first note of a song without drums loaded scipy.signal there: a second without sound. This needs a process of
+    its own, because the other tests have loaded it already."""
+    done = subprocess.run([sys.executable, "-c", CALLBACK], capture_output=True, text=True, timeout=120, check=False)
+    assert (done.returncode, done.stdout.split()) == (0, []), done.stderr
 
 
 def test_live_note_plays_when_stopped():
@@ -400,8 +517,6 @@ def test_a_file_that_fails_to_decode_gives_its_allowance_back(tmp_path, monkeypa
 def test_a_runaway_chain_is_silent_and_recovers():
     """300 gains in a row overflowed to NaN: it reached the sound card, and the meters and the master's limiter kept it
     even after the effects were gone."""
-    from grooveborn.core.devices import make_device
-
     doc = Document()
     t = doc.add_track(INSTRUMENT, "synth")
     doc.add_midi_clip(t.id, 0, 64, [Note(60, 0, 64)])

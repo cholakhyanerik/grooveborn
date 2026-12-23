@@ -4,6 +4,35 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.8] - 2026-12-23
+
+### Fixed
+Export
+- Exporting stems works when a track uses the EQ: it stopped with an error after the first file. (GB-8)
+- An exported loop ends with the loop. The music after it went on for the length of the tail; now held notes are
+  released there, and echoes and reverb ring out. (GB-8)
+- Stems no longer begin with the end of the file before. A plug-in played the note that it still held at the end of the
+  loop through all the files after it, and its echoes and reverb went on there, too. (GB-8)
+- Stems no longer come with a silent file for every bus. As before, each track's file has its reverb and delay in it.
+  (GB-8)
+- A plug-in that plays by itself, without clips, gets a stem, too. (GB-8)
+- After an export, the knobs of plug-ins still show their values as text ("50 %"); they showed bare numbers. (GB-8)
+
+Mixer, plug-ins and playback
+- Solo on a bus plays what the tracks send to it; everything was silent. (GB-8)
+- Plug-ins that play by themselves with the song, such as groove boxes, are heard after a pause, and so is the keyboard
+  in a plug-in's own window. After about four seconds of silence, Grooveborn stopped calling them. (GB-8)
+- A plug-in's note always ends when the loop starts again. If the loop ended exactly with a block of audio, some
+  plug-ins could miss it and let the note hang. (GB-8)
+- Removing a CLAP plug-in and exporting with plug-ins no longer make calls on the wrong thread; strict plug-ins may end
+  the program for that. (GB-8)
+- When Grooveborn starts with a song without drums, the sound no longer stops for about a second at its first note.
+  (GB-8)
+
+### Developer
+- The tests measure how long the engine takes for a block of audio, print it, and fail when the engine gets much slower.
+  A block of the demo takes 1.3 ms on average and has 10.7 ms. (GB-8)
+
 ## [0.1.7] - 2026-12-23
 
 ### Developer
@@ -225,6 +254,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.8]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.4...v0.1.5

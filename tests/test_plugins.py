@@ -10,7 +10,7 @@ from mock_plugins import (
     install_vst3_mock,
 )
 
-from grooveborn.audio.engine import Engine, render_offline
+from grooveborn.audio.engine import Engine, OfflineRenderer, render_offline
 from grooveborn.audio.plugins import clap, host, vst3
 from grooveborn.audio.plugins.base import PluginInfo, Transport, find_scanned
 from grooveborn.audio.plugins.host import NOT_SCANNED, plugin_device
@@ -96,7 +96,7 @@ def test_engine_hosts_plugins_with_state_and_automation():
     t.effects.append(gain)
     clip = doc.add_midi_clip(t.id, 0.0, 4.0)
     p.patterns[clip.pattern_id].notes.append(Note(60, 0.0, 2.0, 0.5))
-    eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng = Engine(SampleStore(SR), SR, 512)
     eng.plugin_lookup = _scanned(synth_info, gain_info)
     eng.rebuild(p)
     assert set(dict(eng.plugins())) == {t.instrument.id, gain.id}
@@ -137,6 +137,162 @@ def test_offline_render_with_plugin_and_missing_plugin():
     assert eng.plugin_errors[t.instrument.id] == NOT_SCANNED
     eng.play()
     assert np.abs(eng.process(512)).max() == 0.0
+
+
+def test_a_stem_doesnt_begin_with_the_end_of_the_last_one():
+    """One engine renders all stems. A plug-in never heard that the note it held at the loop's end was over, and played
+    it through every file after that one; its tails went on there, too."""
+    mocks, effect = install_clap_mocks(), install_vst3_mock()
+    synth, gain = clap.describe(CLAP_SYNTH_PATH)[0], vst3.describe(VST3_PATH)[0]
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, name="Synth")
+    t.instrument = plugin_device(synth)
+    t.effects.append(plugin_device(gain))
+    doc.add_midi_clip(t.id, 0.0, 4.0, [Note(60, 1.0, 3.0, 0.4)])
+    r = OfflineRenderer(doc.project, SampleStore(SR), SR, plugin_lookup=_scanned(synth, gain))
+    levels = []
+    for _ in range(3):
+        out = r.render(0, 2, 0.0)[:, 0]  # the note begins in the middle and is still held at the end
+        levels.append((float(np.abs(out[:SR // 4]).max()), round(float(out[SR * 3 // 4]), 3)))
+    assert levels == [(0.0, 0.4)] * 3
+    assert mocks[CLAP_SYNTH_PATH].resets == effect.stops == 2  # there is nothing to clear before the first one
+    r.close()
+
+
+def _synth_track(notes: list[Note], length: float = 4.0) -> tuple[Document, PluginInfo]:
+    synth = clap.describe(CLAP_SYNTH_PATH)[0]
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, name="Synth")
+    t.instrument = plugin_device(synth)
+    if notes:
+        doc.add_midi_clip(t.id, 0.0, length, notes)
+    return doc, synth
+
+
+def test_a_plugin_that_plays_by_itself_is_heard():
+    """After 400 silent blocks a plug-in instrument was only called again for a note. A groove box has none in the
+    project and stayed silent for good; so did the keyboard in a plug-in's own window."""
+    mock = install_clap_mocks()[CLAP_SYNTH_PATH]
+    doc, synth = _synth_track([])
+    eng = Engine(SampleStore(SR), SR, 16, realtime=False)
+    eng.plugin_lookup = _scanned(synth)
+    eng.rebuild(doc.project)
+    for _ in range(500):
+        eng.process(16)
+    asleep = mock.processed
+    assert asleep < 450  # it still rests while nothing can sound
+    eng.play()
+    for _ in range(500):
+        eng.process(16)
+    device = eng.plugins()[0][1]
+    assert mock.processed == asleep + 500 and device.process(16, []) is None  # called, but the track's effects can rest
+    mock.groove = 0.3
+    assert np.allclose(eng.process(16), 0.3)
+    eng.stop()
+    mock.groove = 0.0
+    for _ in range(500):
+        eng.process(16)
+    asleep = mock.processed
+    device.inst.editor_open = True
+    eng.process(16)
+    assert mock.processed == asleep + 1
+    eng.shutdown()
+
+
+def test_a_plugin_stops_with_the_loop_that_is_exported():
+    mock = install_clap_mocks()[CLAP_SYNTH_PATH]
+    doc, synth = _synth_track([Note(60, 1.0, 0.5, 0.4)])
+    mock.groove = 0.25
+    r = OfflineRenderer(doc.project, SampleStore(SR), SR, block=480, plugin_lookup=_scanned(synth))
+    out = r.render(0, 0.5, 0.5)[:, 0]
+    r.close()
+    end = SR // 4
+    assert np.allclose(out[:end], 0.25) and not out[end:].any()
+
+
+def test_an_effect_shapes_the_tail_of_an_export_as_before():
+    """A volume shaper follows the transport: its level must not jump where the last clip ends."""
+    mocks = install_clap_mocks()
+    gain = clap.describe(CLAP_PATH)[0]
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "drums")
+    doc.add_midi_clip(t.id, 0, 1, [Note(49, 0.75, 0.25, 1.0)])  # a crash that rings over the end
+    dry = render_offline(doc.project, SampleStore(SR), SR, 0, 1, 0.5)
+    t.effects.append(plugin_device(gain))
+    mocks[CLAP_PATH].duck = 0.25
+    out = render_offline(doc.project, SampleStore(SR), SR, 0, 1, 0.5, plugin_lookup=_scanned(gain))
+    assert np.abs(dry[SR // 2:]).max() > 0.05 and np.allclose(out, dry * 0.25, atol=1e-6)
+
+
+def test_a_plugins_knobs_keep_their_text_after_an_export():
+    """The export's copy of a plug-in has the same device id and took the window's text away: "0.500", not "50 %"."""
+    install_clap_mocks()
+    gain = clap.describe(CLAP_PATH)[0]
+    doc = Document()
+    d = plugin_device(gain)
+    doc.project.master.effects.append(d)
+    eng = Engine(SampleStore(SR), SR, 512)
+    eng.plugin_lookup = _scanned(gain)
+    eng.rebuild(doc.project)
+    param = device_spec(d).params[0]
+    assert format_value(param, 0.5) == "50 %"
+    render_offline(doc.project, SampleStore(SR), SR, 0, 1, plugin_lookup=_scanned(gain))
+    assert format_value(param, 0.5) == "50 %"
+    eng.shutdown()
+    assert format_value(param, 0.5) != "50 %"
+
+
+def test_a_note_ends_inside_the_block_that_a_loop_ends_with():
+    """The note-off came at the first sample after the block. A plug-in may ignore it there, and the note goes on."""
+    mock = install_clap_mocks()[CLAP_SYNTH_PATH]
+    doc, synth = _synth_track([Note(60, 0.5, 3.0, 0.4)])
+    doc.project.loop_enabled, doc.project.loop_start, doc.project.loop_end = True, 0.0, 1.0
+    eng = Engine(SampleStore(SR), SR, 480, realtime=False)
+    eng.plugin_lookup = _scanned(synth)
+    eng.rebuild(doc.project)
+    eng.play()
+    for _ in range(50):  # one beat, to the sample
+        eng.process(480)
+    assert eng.pos == 0 and mock.late == 0 and not mock.notes
+    eng.shutdown()
+
+
+def test_calls_reach_a_plugin_on_the_thread_they_belong_to(monkeypatch):
+    """CLAP plug-ins may end the app when the host calls stop_processing or flush outside the audio thread. A VST3
+    controller belongs to the UI thread, but an export moved its parameters from the worker."""
+    mock, effect = install_clap_mocks()[CLAP_PATH], install_vst3_mock()
+    c = clap.ClapInstance(clap.describe(CLAP_PATH)[0], SR, 512)
+    c.process(_tone(), 512, [], [], Transport())
+    c.reset()
+    c.needs_main_callback, c._last_process = True, 0.0
+    c.idle()
+    c.destroy()
+    assert mock.audio_thread == {"reset": True, "flush": True, "stop_processing": True}
+    assert not clap._h_is_audio_thread(None)
+    info = vst3.describe(VST3_PATH)[0]
+    w = host.PluginEffect(SR, plugin_device(info), Transport(), 512, True, None, _scanned(info))
+    w.set_params({"3": 0.75})  # what a render does
+    assert effect.gain_norm == 0.5
+    w.idle()  # only the window's timer calls this
+    assert effect.gain_norm == 0.75
+    w.destroy()
+
+
+def test_a_plugin_is_reset_only_while_it_lives():
+    mock, effect = install_clap_mocks()[CLAP_PATH], install_vst3_mock()
+    c = clap.ClapInstance(clap.describe(CLAP_PATH)[0], SR, 512)
+    v = vst3.Vst3Instance(vst3.describe(VST3_PATH)[0], SR, 512)
+    for inst in (c, v):
+        inst.reset()  # nothing has sounded yet
+        inst.process(_tone(), 512, [], [], Transport())
+        inst.reset()
+    assert mock.resets == effect.stops == 1
+    mock.plugin.reset = clap.FN(None, clap.PlugP)(0)  # a plug-in without it
+    c.reset()
+    for inst in (c, v):
+        inst.destroy()
+        inst.reset()
+    assert mock.resets == effect.stops == 1
 
 
 def test_find_scanned_matches_format_and_uid_and_prefers_the_same_file():
