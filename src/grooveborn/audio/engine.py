@@ -29,12 +29,22 @@ from grooveborn.audio.plugins.base import Transport
 from grooveborn.audio.plugins.host import PluginDevice, PluginLookup, create_plugin
 from grooveborn.audio.samples import SampleStore
 from grooveborn.audio.warp import WarpCache, WarpEntry
-from grooveborn.core.devices import PLUGIN
+from grooveborn.core.devices import PLUGIN, forget_plugin_lists
 from grooveborn.core.model import AUDIO, BUS, INSTRUMENT, AudioClip, Device, MidiClip, Project, Track
 from grooveborn.core.tempo import TempoMap
-from grooveborn.core.timeline import clip_notes
+from grooveborn.core.timeline import MAX_NOTES, clip_notes
 
 TAIL_SECONDS = 12.0  # keep processing effects this long after a track goes silent
+MIN_LOOP = 256  # samples: a shorter loop isn't looped, it would cut every block into hundreds of pieces
+RUNAWAY = 1e15  # a level no chain of effects reaches unless each one feeds an endless gain; past it come inf and NaN
+
+
+class WarpMemoryError(MemoryError):
+    """The audio files `names` can't be warped for an export: there isn't enough memory for all warped clips."""
+
+    def __init__(self, names: list[str]) -> None:
+        super().__init__(", ".join(names))
+        self.names = names
 
 
 @dataclass(slots=True)
@@ -90,6 +100,16 @@ class TrackRuntime:
         self.sends: list[tuple[str, float]] = []
         self.peak = np.zeros(2)
         self.tail_left = 0
+        self.runaway = False  # the effects' output was past RUNAWAY: their memory may hold NaN for good
+
+    def level(self, buf: np.ndarray) -> None:
+        """Take the block's peak level. A runaway one is silenced here, before it reaches a bus or the master."""
+        peak = np.abs(buf).max(axis=0)
+        if not (peak[0] < RUNAWAY and peak[1] < RUNAWAY):  # a NaN compares false too
+            self.runaway = True
+            buf.fill(0.0)
+            peak.fill(0.0)
+        np.maximum(self.peak, peak, out=self.peak)
 
     def apply_mix(self) -> None:
         self.gl, self.gr = dsp.balance(self.pan)
@@ -139,6 +159,8 @@ class Engine:
         self.latency = 0.0
         self.tbox = Transport()  # shared with plug-ins, refreshed every block
         self.warp = WarpCache()
+        self._sample_names: dict[str, str] = {}  # path -> name, for `unwarped`
+        self._notes_left = MAX_NOTES  # that the rebuild going on may still expand
         self.saved_states: dict[str, bytes] = {}  # plug-in state of removed devices (undo restores it)
         self.plugin_errors: dict[str, str] = {}
         self.plugin_lookup: PluginLookup | None = None  # the user's scanned plug-ins; None loads none
@@ -174,25 +196,34 @@ class Engine:
     # ---- project -> engine -----------------------------------------------------
     def rebuild(self, p: Project) -> None:
         """Recompile timeline data and synchronise devices. UI thread only."""
+        self.warp.begin()
+        self._sample_names = {s.path: s.name for s in p.samples.values()}
+        self._notes_left = MAX_NOTES
         tm = p.tempo_map()
         base = Snapshot(p.bpm, tm, self.sr, p.numerator, p.denominator, p.beats_per_bar())
         any_solo = any(t.solo for t in p.tracks)
         ordered = [t for t in p.tracks if t.kind != BUS] + [t for t in p.tracks if t.kind == BUS]
         runtimes: dict[str, TrackRuntime] = {}
         order = []
-        for t in ordered:
-            rt = self.runtimes.get(t.id) or TrackRuntime(t.id, t.kind)
-            self._sync_devices(rt, t, p)
-            self._sync_mix(rt, t, p, any_solo)
-            runtimes[t.id] = rt
-            order.append((self._compile(t, p, base), rt))
-        self._sync_devices(self.master, p.master, p)
-        self._sync_mix(self.master, p.master, p, False)
+        try:
+            for t in ordered:
+                rt = runtimes[t.id] = self.runtimes.get(t.id) or TrackRuntime(t.id, t.kind)
+                self._sync_devices(rt, t, p)
+                self._sync_mix(rt, t, p, any_solo)
+                order.append((self._compile(t, p, base), rt))
+            self._sync_devices(self.master, p.master, p)
+            self._sync_mix(self.master, p.master, p, False)
+        except Exception:  # out of memory, say: `Document.reset()` goes back to the project that was open
+            for tid, rt in runtimes.items():
+                if tid not in self.runtimes:
+                    self._release_devices(rt)
+            raise
         for tid, rt in self.runtimes.items():  # removed tracks release their plug-ins
             if tid not in runtimes:
                 self._release_devices(rt)
-        base.loop_on = p.loop_enabled and p.loop_end > p.loop_start
+        self.warp.end()
         base.loop_start, base.loop_end = int(base.sample(p.loop_start)), int(base.sample(p.loop_end))
+        base.loop_on = p.loop_enabled and base.loop_end - base.loop_start >= MIN_LOOP
         base.plans = [pl for pl, _ in order]
         base.master_automation = self._compile_automation(p.master, base)
         old_tm = self._snap.tm
@@ -213,6 +244,22 @@ class Engine:
             self._sync_device_params(rt, t)
         self._sync_mix(self.master, p.master, p, False)
         self._sync_device_params(self.master, p.master)
+
+    @property
+    def unwarped(self) -> list[str]:
+        """Names of the audio files whose warped clips are silent, because there is no memory for them."""
+        return sorted(self._sample_names.get(path, "?") for path in list(self.warp.starved))
+
+    def forget(self) -> None:
+        """Let go of the project before another one opens, so that nothing of it lives on there: the same file opened
+        again has the same ids, and its plug-ins would keep a state that was never saved. UI thread only."""
+        for rt in [*self.runtimes.values(), self.master]:
+            self._release_devices(rt)
+        self.runtimes = {}
+        self.saved_states.clear()
+        self.plugin_errors.clear()
+        self.warp.clear()
+        forget_plugin_lists()
 
     # ---- plug-ins (UI thread) ----------------------------------------------------------
     def _new_plugin(self, d: Device, role: str):
@@ -271,6 +318,7 @@ class Engine:
     def shutdown(self) -> None:
         """Close the stream and destroy all plug-in instances (UI thread)."""
         self.close_stream()
+        self.warp.close()
         for rt in [*self.runtimes.values(), self.master]:
             self._release_devices(rt)
 
@@ -287,6 +335,11 @@ class Engine:
         else:
             rt.instrument.update(d, p.samples)
         old = {did: eff for did, eff, _ in rt.effects}
+        if rt.runaway:  # start them afresh: a NaN in a filter or an echo would never leave it
+            rt.runaway = False
+            for did, eff in old.items():
+                self._drop(did, eff)
+            old = {}
         new = []
         bpm = self._snap.tm.bpm_at(self.beat()) if self._snap.tm.points else p.bpm
         for d in t.effects:
@@ -343,11 +396,13 @@ class Engine:
             notes = []
             for c in t.clips:
                 if isinstance(c, MidiClip) and not c.muted and c.pattern_id in p.patterns:
-                    notes += clip_notes(c, p.patterns[c.pattern_id])
+                    found = clip_notes(c, p.patterns[c.pattern_id], most=self._notes_left)
+                    self._notes_left -= len(found)
+                    notes += found
             if notes:
-                arr = np.array([(s, s + ln, pt, v) for s, ln, pt, v in notes])
+                arr = np.array(notes)  # start, length, pitch, velocity
                 on = snap.sample(arr[:, 0])
-                off = np.maximum(on + 1, snap.sample(arr[:, 1]))
+                off = np.maximum(on + 1, snap.sample(arr[:, 0] + arr[:, 1]))
                 order = np.argsort(on, kind="stable")
                 plan.on, off = on[order], off[order]
                 plan.pitch = arr[order, 2].astype(np.int64)
@@ -366,10 +421,14 @@ class Engine:
                 fades = (dsp.db_to_lin(c.gain_db), int(c.fade_in * self.sr), int(c.fade_out * self.sr))
                 if c.warped:
                     end = int(snap.sample(p.clip_end(c)))
-                    if end <= start:
+                    # Render only as far as the audio reaches: what follows is silence, however long the clip claims to be
+                    left = len(sd_.frames) / self.sr - c.source_offset  # seconds
+                    n = (end if left >= c.duration else int(snap.sample(c.start + left * c.source_bpm / 60.0))) - start
+                    if end <= start or n <= 0:
                         continue
-                    entry = self.warp.get(sd_.frames, s.path, c, snap.tm, self.sr, start, end - start)
-                    plan.audio.append((start, end, entry, 0, *fades))
+                    entry = self.warp.get(sd_.frames, s.path, c, snap.tm, self.sr, start, n)
+                    if entry is not None:
+                        plan.audio.append((start, end, entry, 0, *fades))
                 else:
                     n = int(c.duration * self.sr)
                     plan.audio.append((start, start + n, sd_.frames, int(c.source_offset * self.sr), *fades))
@@ -434,6 +493,8 @@ class Engine:
                 if a >= b:
                     continue
                 src0 = so + (a - cs)
+                if src0 < 0:  # the clip begins before its audio does; a negative index would play the file's end
+                    a, src0 = min(a - src0, b), 0
                 chunk = data[src0:src0 + (b - a)]
                 k = len(chunk)
                 if k <= 0:
@@ -557,7 +618,7 @@ class Engine:
                     buf = eff.process(buf)
             if rt.gain != 1.0 or rt.gl != 1.0 or rt.gr != 1.0:
                 buf = buf * np.array([rt.gl * rt.gain, rt.gr * rt.gain])
-            np.maximum(rt.peak, np.abs(buf).max(axis=0), out=rt.peak)
+            rt.level(buf)
             for bid, lvl in rt.sends:
                 if bid in bus_in:
                     bus_in[bid] += buf * lvl
@@ -572,7 +633,7 @@ class Engine:
                 if enabled:
                     out = eff.process(out)
         out *= np.array([master.gl * master.gain, master.gr * master.gain])
-        np.maximum(master.peak, np.abs(out).max(axis=0), out=master.peak)
+        master.level(out)
         if self.metronome and playing and self.realtime:
             self._metronome(out, segs, snap)
         pv = self._preview
@@ -780,6 +841,9 @@ class OfflineRenderer:
         self.eng.plugin_lookup = plugin_lookup
         self.eng.warp.synchronous = True
         self.eng.rebuild(self.proj)
+        if unwarped := self.eng.unwarped:  # never write a file with silent clips in it
+            self.eng.shutdown()
+            raise WarpMemoryError(unwarped)
 
     @property
     def has_plugins(self) -> bool:

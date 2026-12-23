@@ -5,7 +5,7 @@ import math
 from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QLayout, QMessageBox, QSizePolicy, QWidget
 
 from grooveborn import APP_NAME
@@ -33,6 +33,37 @@ def clear_layout(owner: QWidget, layout: QLayout) -> None:
             w.hide()
             w.setParent(None)
             w.deleteLater()
+
+
+def elided(fm: QFontMetrics, text: str, width: float) -> str:
+    """`text`, ending in "…" where it would pass `width` pixels. Only as much as could fit is measured (hardly a letter is
+    narrower than 2 pixels): names come from files, and a long one can take milliseconds, for every clip of a repaint."""
+    room = max(0, int(width)) // 2 + 8
+    return fm.elidedText(text if len(text) <= room else text[:room] + "…", Qt.TextElideMode.ElideRight, int(width))
+
+
+class ElidedLabel(QLabel):
+    """A plain-text label that takes the room it gets: a long name ends in "…" (and is whole in the tooltip) instead of
+    making the window as wide as itself."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._whole = ""
+
+    def setText(self, text: str) -> None:
+        self._whole = text
+        self._fit()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._fit()
+
+    def _fit(self) -> None:
+        shown = elided(self.fontMetrics(), self._whole, self.width())
+        super().setText(shown)
+        self.setToolTip("" if shown == self._whole else plain_tip(self._whole))
 
 
 def plain_label(text: str = "") -> QLabel:
@@ -267,8 +298,7 @@ class Knob(QWidget):
         f = p.font()
         f.setPointSizeF(7.5)
         p.setFont(f)
-        p.drawText(QRectF(0, self.d + 3, w, 13), Qt.AlignmentFlag.AlignCenter,
-                   p.fontMetrics().elidedText(self.label, Qt.TextElideMode.ElideRight, w))
+        p.drawText(QRectF(0, self.d + 3, w, 13), Qt.AlignmentFlag.AlignCenter, elided(p.fontMetrics(), self.label, w))
         p.setPen(QColor(theme.TEXT))
         p.drawText(QRectF(0, self.d + 15, w, 13), Qt.AlignmentFlag.AlignCenter,
                    format_value(self.spec, self._value, tr))

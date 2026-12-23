@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from grooveborn import APP_NAME, PROJECT_EXT, SPONSORS_URL
-from grooveborn.audio.engine import preferred_output_device
+from grooveborn.audio.engine import WarpMemoryError, preferred_output_device
 from grooveborn.audio.midi_in import MidiInput
 from grooveborn.audio.plugins.host import plugin_device
 from grooveborn.audio.plugins.scan import PluginRegistry
@@ -37,12 +37,14 @@ from grooveborn.core.model import (
     MidiClip,
     Note,
     Pattern,
+    Project,
     Sample,
     new_id,
     safe_file_stem,
 )
 from grooveborn.core.presets import SYNTH_PRESETS, build_demo, new_project_template
 from grooveborn.core.project_io import ArchiveTooLarge, load_project, save_project
+from grooveborn.core.validate import InvalidProject, NewerProject, check_opens_again
 from grooveborn.i18n import LANGUAGES, language, tr
 from grooveborn.ui.arrangement import MIDI_EXT, ArrangementView
 from grooveborn.ui.browser import Browser
@@ -82,6 +84,14 @@ def app_dir(*parts: str) -> Path:
     return p
 
 
+def free_name(path: Path) -> Path:
+    """`path`, or the first of "name (2)", "name (3)"… if there is a file already."""
+    free, n = path, 2
+    while free.exists():
+        free, n = path.with_name(f"{path.stem} ({n}){path.suffix}"), n + 1
+    return free
+
+
 def size_text(n: int) -> str:
     """Bytes as KB, MB or GB, in the current language (a zip bomb's packed part is often under 1 MB)."""
     if n >= 1 << 30:
@@ -91,8 +101,8 @@ def size_text(n: int) -> str:
     return tr("unit.kb", n=str(max(n, 0) // 1024))
 
 
-def open_error_text(exc: Exception) -> str:
-    """What to tell the user when a project or DAWproject file can't be opened."""
+def open_error_text(exc: Exception, kind: str = APP_NAME) -> str:
+    """What to tell the user when a file can't be opened; `kind` of project: Grooveborn or DAWproject."""
     if isinstance(exc, ArchiveTooLarge):
         size, limit = size_text(exc.size), size_text(exc.limit)
         if exc.reason == "disk":
@@ -102,6 +112,12 @@ def open_error_text(exc: Exception) -> str:
         if exc.reason == "document":
             return tr("msg.project_data_too_big", size=size, limit=limit)
         return tr("msg.project_too_big", size=size, limit=limit)
+    if isinstance(exc, NewerProject):
+        return tr("msg.project_newer")
+    if isinstance(exc, InvalidProject):
+        return tr("msg.project_invalid", kind=kind, where=exc.where)
+    if isinstance(exc, MemoryError):
+        return tr("msg.no_memory")
     return tr("msg.open_failed", err=str(exc))
 
 
@@ -118,6 +134,8 @@ class MainWindow(QMainWindow):
         self._held: dict[int, int] = {}
         self._last_beat = -1.0
         self._error_shown = ""
+        self._unwarped_shown: list[str] = []
+        self._beside: dict[str, Path] = {}  # a project's path -> the file it was saved to when it had grown too big
         self._worker = None
         self._scan = None
         self._temp_dirs: list[Path] = []  # audio unpacked by this window's loads/imports, removed on close
@@ -414,6 +432,8 @@ class MainWindow(QMainWindow):
 
     def _after_load(self) -> None:
         p = self.doc.project
+        self.ctx.store.keep_only({s.path for s in p.samples.values()})
+        self._beside.clear()
         self.ctx.selected_track = p.tracks[0].id if p.tracks else ""
         self.engine.live_target = self.ctx.selected_track
         self.engine.set_position(0.0)
@@ -606,6 +626,10 @@ class MainWindow(QMainWindow):
         if eng.error and eng.error != self._error_shown:
             self._error_shown = eng.error
             self.message(eng.error)
+        if (unwarped := eng.unwarped) != self._unwarped_shown:
+            self._unwarped_shown = unwarped
+            if unwarped:
+                self.message(tr("msg.warp_memory", names=", ".join(unwarped[:3])), 12_000)
 
     def message(self, text: str, ms: int = 6000) -> None:
         self.status_msg.setText(text)
@@ -718,7 +742,7 @@ class MainWindow(QMainWindow):
             tid = self.ctx.preview_track()
             if t == QEvent.Type.KeyPress:
                 pitch = self.octave + offset
-                if key not in self._held and tid:
+                if key not in self._held and tid and pitch <= 127:  # MIDI ends there, the top octave's keys go further
                     self._held[key] = pitch
                     self.engine.note(tid, True, pitch, 0.85)
             else:
@@ -853,7 +877,25 @@ class MainWindow(QMainWindow):
         self.message(tr("msg.redone", what=label) if label else tr("msg.nothing_redo"))
 
     # ---- files ------------------------------------------------------------------------------------------
+    def _switch_to(self, project: Project, path: str | None = None) -> None:
+        """Open `project`. If that fails, the project that was open comes back and the error goes on to the caller."""
+        self.engine.collect_plugin_states(self.doc.project)  # for its return…
+        removed = dict(self.engine.saved_states)  # …and those of deleted plug-ins, which Undo may bring back
+        self.engine.forget()
+        self.ctx.store.keep_only({s.path for s in project.samples.values()})  # first: the new audio needs the room
+        try:
+            self.doc.reset(project, path)
+        except Exception:
+            self.engine.saved_states.update(removed)
+            raise
+
+    def _halt(self) -> None:
+        self.engine.stop()
+        self.transport.set_playing(False, self.actions_["play"])
+
     def _confirm_discard(self) -> bool:
+        if self.engine.recording:  # the take belongs to this project, and to the question
+            self.stop()
         if not self.doc.dirty:
             return True
         r = QMessageBox.question(self, APP_NAME, tr("msg.save_changes"),
@@ -865,13 +907,15 @@ class MainWindow(QMainWindow):
 
     def new_project(self) -> None:
         if self._confirm_discard():
-            self.engine.stop()
+            self._halt()
+            self.engine.forget()
             new_project_template(self.doc)
             self._after_load()
 
     def open_demo(self) -> None:
         if self._confirm_discard():
-            self.engine.stop()
+            self._halt()
+            self.engine.forget()
             build_demo(self.doc)
             self._after_load()
 
@@ -884,13 +928,15 @@ class MainWindow(QMainWindow):
             self._after_load()
 
     def load(self, path: str) -> bool:
+        """Open a project. If anything about it fails, the open project stays as it was and the user is told why."""
+        folder = self._temp_dir("projects")
         try:
-            self.engine.stop()
-            p = load_project(path, self._temp_dir("projects"))
+            self._halt()
+            self._switch_to(load_project(path, folder), path)
         except Exception as exc:
+            self._drop_temp_dir(folder)
             show_message(self, QMessageBox.Icon.Critical, open_error_text(exc))
             return False
-        self.doc.reset(p, path)
         self._add_recent(path)
         self.settings.setValue("dirs/projects", str(Path(path).parent))
         self._report_unusable_samples()
@@ -921,15 +967,25 @@ class MainWindow(QMainWindow):
         return self._save_to(path)
 
     def _save_to(self, path: str) -> bool:
+        """Save the project. One that has grown too big to open again goes to a new file beside `path`: the last version
+        that opens stays there, and the project doesn't count as saved."""
+        target, too_big = Path(path), ""
+        try:
+            check_opens_again(self.doc.project)
+        except InvalidProject as exc:
+            target, too_big = self._beside.setdefault(path, free_name(target)), exc.where
         try:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             self.engine.collect_plugin_states(self.doc.project)
-            missing = save_project(self.doc.project, path)
+            missing = save_project(self.doc.project, target)
         except Exception as exc:
             show_message(self, QMessageBox.Icon.Critical, tr("msg.save_failed", err=str(exc)))
             return False
         finally:
             QApplication.restoreOverrideCursor()
+        if too_big:
+            show_message(self, QMessageBox.Icon.Warning, tr("msg.saved_too_big", where=too_big, name=target.name))
+            return False
         self.doc.path = path
         self.doc.dirty = False
         self._add_recent(path)
@@ -952,6 +1008,7 @@ class MainWindow(QMainWindow):
         if not self.doc.dirty or self.doc.in_transaction:
             return
         try:
+            check_opens_again(self.doc.project)  # else the last autosave, which opens, is worth more
             self.engine.collect_plugin_states(self.doc.project)
             save_project(self.doc.project, app_dir("autosave") / f"autosave{PROJECT_EXT}")
         except Exception:
@@ -962,6 +1019,12 @@ class MainWindow(QMainWindow):
         d = app_dir("cache", kind, new_id())
         self._temp_dirs.append(d)
         return d
+
+    def _drop_temp_dir(self, folder: Path) -> None:
+        """After a failed open: nothing of what it unpacked stays, on disk or in memory."""
+        self.ctx.store.keep_only({s.path for s in self.doc.project.samples.values()})
+        shutil.rmtree(folder, ignore_errors=True)
+        self._temp_dirs.remove(folder)
 
     def _remove_temp_dirs(self) -> None:
         for d in self._temp_dirs:
@@ -1003,7 +1066,7 @@ class MainWindow(QMainWindow):
     def import_files(self, paths: list, track_id: str, beat: float) -> None:
         p = self.doc.project
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        failed = []
+        failed, too_big = [], ""
         try:
             with self.doc.edit(tr("menu.import_audio"), "structure", "content"):
                 target = p.track(track_id) if track_id else None
@@ -1023,16 +1086,21 @@ class MainWindow(QMainWindow):
                     target.clips.append(AudioClip(new_id(), s.id, beat, 0.0, sd.duration))
                     self.ctx.select_track(target.id)
                     target = None
+                check_opens_again(p)  # or the edit is taken back: a saved project must open again
+        except InvalidProject as exc:
+            too_big = exc.where
         finally:
             QApplication.restoreOverrideCursor()
-        if failed:
+        if too_big:
+            self.message(tr("msg.import_too_big", where=too_big), 12_000)
+        elif failed:
             self.message(tr("msg.cant_read", name=", ".join(failed)))
 
     def _import_midi(self, path: str, target, beat: float) -> None:
         try:
             data = read_midi(path)
-        except Exception as exc:
-            self.message(tr("msg.cant_read", name=f"{Path(path).name} ({exc})"))
+        except Exception:  # whatever is wrong with it, in Python's words
+            self.message(tr("msg.cant_read", name=Path(path).name))
             return
         p = self.doc.project
         if not any(t.clips for t in p.tracks):
@@ -1057,13 +1125,15 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, tr("menu.import_dawproject"), last, "DAWproject (*.dawproject)")
         if not path:
             return
+        folder = self._temp_dir("dawproject")
         try:
-            proj = import_dawproject(path, str(self._temp_dir("dawproject")))
+            proj = import_dawproject(path, str(folder))
+            self._halt()
+            self._switch_to(proj)
         except Exception as exc:
-            show_message(self, QMessageBox.Icon.Critical, open_error_text(exc))
+            self._drop_temp_dir(folder)
+            show_message(self, QMessageBox.Icon.Critical, open_error_text(exc, "DAWproject"))
             return
-        self.engine.stop()
-        self.doc.reset(proj)
         self.doc.dirty = True
         self._after_load()
         self._report_unusable_samples()
@@ -1103,15 +1173,21 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         opts = dlg.values()
-        from grooveborn.core.model import Project
-
         self.engine.collect_plugin_states(self.doc.project)
         snapshot = Project.from_dict(self.doc.project.to_dict())
+        worker, why = None, tr("msg.no_memory")
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             worker = RenderWorker(snapshot, opts, self.engine.plugin_lookup)  # loads the render's plug-ins
+        except WarpMemoryError as exc:
+            why = tr("msg.warp_memory", names=", ".join(exc.names[:5]))
+        except MemoryError:
+            pass  # `why` says so
         finally:
             QApplication.restoreOverrideCursor()
+        if worker is None:  # after the wait cursor is gone
+            show_message(self, QMessageBox.Icon.Critical, tr("msg.export_failed", err=why))
+            return
         prog = QProgressDialog(tr("msg.rendering"), tr("btn.cancel"), 0, 100, self)
         prog.setWindowTitle(tr("dlg.export"))
         prog.setMinimumDuration(0)

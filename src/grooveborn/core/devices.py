@@ -9,7 +9,7 @@ import math
 from dataclasses import dataclass
 from functools import partial
 
-from grooveborn.core.model import Device, new_id
+from grooveborn.core.model import MAX_NAME, Device, is_number, new_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,8 +185,10 @@ def param_spec(kind: str, pid: str) -> ParamSpec | None:
 
 
 PLUGIN = "plugin"
+MAX_LISTED_PARAMS = 256  # of a plug-in: more would flood the project file and the menus
+MAX_LIST_TEXT = 1 << 20  # characters of that list in a project; 256 parameters take about 20,000
 PLUGIN_TEXT: dict = {}  # device id -> callable(param id: str, value) -> str, set by the engine
-_PLUGIN_SPECS: dict = {}
+_PLUGIN_SPECS: dict = {}  # device id -> (what it was built from, DeviceSpec, the parameters that can be automated)
 
 
 def _plugin_text(device_id: str, pid: str, v: float) -> str:
@@ -199,44 +201,56 @@ def _plugin_text(device_id: str, pid: str, v: float) -> str:
     return f"{v:.3f}"
 
 
-def device_spec(d: Device) -> DeviceSpec | None:
-    """Spec of a built-in device, or one built from a plug-in's published parameter list."""
-    if d.kind != PLUGIN:
-        return SPECS.get(d.kind)
-    raw = d.data.get("pinfo", "[]")
-    key = (d.id, raw, d.data.get("name", ""))
-    spec = _PLUGIN_SPECS.get(d.id)
-    if spec is not None and spec[0] == key:
-        return spec[1]
+def _parameter_rows(raw: object) -> list[list]:
+    """A plug-in's parameter list as the project stores it: [[id, name, lo, hi, default, steps, automatable], …].
+    A damaged list or row (from a file, or a plug-in that reports NaN) is left out: a knob can't show it."""
+    def usable(r: object) -> bool:
+        return (isinstance(r, list) and len(r) >= 6 and type(r[0]) is int and 0 <= r[0] < 1 << 32 and type(r[1]) is str
+                and all(map(is_number, r[2:5])) and r[2] <= r[3] and is_number(r[3] - r[2]))
+
+    if type(raw) is not str or len(raw) > MAX_LIST_TEXT:
+        return []
     try:
         rows = json.loads(raw)
-    except (TypeError, ValueError):
-        rows = []
-    clap = d.data.get("fmt", d.data.get("format")) == "clap"
-    params = []
-    for row in rows if isinstance(rows, list) else []:
-        try:
-            pid, name, lo, hi, default, steps, *_ = row
-            params.append(ParamSpec(str(pid), str(name), float(lo), float(hi), float(default), "",
-                                    "int" if clap and steps else "lin", text=partial(_plugin_text, d.id, str(pid))))
-        except (TypeError, ValueError):
-            continue  # a damaged row (from a file): that parameter isn't listed
-    spec = DeviceSpec(PLUGIN, d.data.get("name", "Plug-in"), d.data.get("role", "effect"), tuple(params))
-    _PLUGIN_SPECS[d.id] = (key, spec)
-    return spec
+    except (ValueError, RecursionError):
+        return []
+    return [r for r in rows[:MAX_LISTED_PARAMS] if usable(r)] if isinstance(rows, list) else []
+
+
+def forget_plugin_lists() -> None:
+    """Another project opens: the lists of this one's plug-ins (up to MAX_LIST_TEXT each) aren't needed any more."""
+    _PLUGIN_SPECS.clear()
+
+
+def _plugin_spec(d: Device) -> tuple[DeviceSpec, tuple[ParamSpec, ...]]:
+    """The plug-in's spec and which of its parameters can be automated, built once per parameter list."""
+    raw = d.data.get("pinfo", "[]")
+    key = (raw, d.data.get("name", ""))
+    known = _PLUGIN_SPECS.get(d.id)
+    if known is None or known[0] != key:
+        clap = d.data.get("fmt", d.data.get("format")) == "clap"
+        params, automatable = [], []
+        for pid, name, lo, hi, default, steps, *more in _parameter_rows(raw):
+            spec = ParamSpec(str(pid), name[:MAX_NAME], float(lo), float(hi), float(default), "",
+                             "int" if clap and steps else "lin", text=partial(_plugin_text, d.id, str(pid)))
+            params.append(spec)
+            if not more or more[0]:
+                automatable.append(spec)
+        spec = DeviceSpec(PLUGIN, d.data.get("name", "Plug-in"), d.data.get("role", "effect"), tuple(params))
+        known = _PLUGIN_SPECS[d.id] = (key, spec, tuple(automatable))
+    return known[1], known[2]
+
+
+def device_spec(d: Device) -> DeviceSpec | None:
+    """Spec of a built-in device, or one built from a plug-in's published parameter list."""
+    return _plugin_spec(d)[0] if d.kind == PLUGIN else SPECS.get(d.kind)
 
 
 def automatable_params(d: Device) -> tuple[ParamSpec, ...]:
-    spec = device_spec(d)
-    if spec is None:
-        return ()
-    if d.kind != PLUGIN:
-        return spec.params
-    try:
-        flags = {str(r[0]): bool(r[6]) if len(r) > 6 else True for r in json.loads(d.data.get("pinfo", "[]"))}
-    except ValueError:
-        flags = {}
-    return tuple(p for p in spec.params if flags.get(p.id, True))
+    if d.kind == PLUGIN:
+        return _plugin_spec(d)[1]
+    spec = SPECS.get(d.kind)
+    return spec.params if spec else ()
 
 
 def format_value(p: ParamSpec, v: float, tr=lambda s: s) -> str:

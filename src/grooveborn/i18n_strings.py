@@ -126,6 +126,16 @@ EN = {
                         "a disk are packed that tightly, audio almost never. Nothing was unpacked.",
     "msg.project_no_space": "Opening this file needs {need} of free space on {drive}, where Grooveborn unpacks "
                             "audio, and {drive} has {free}. Free up some space there and try again.",
+    "msg.project_invalid": "This file can't be opened: it isn't a valid {kind} file, or it is damaged ({where}).",
+    "msg.project_newer": "This file can't be opened: a newer version of Grooveborn saved it. Update Grooveborn, then "
+                         "open the file again.",
+    "msg.no_memory": "There isn't enough memory for this. Close other programs and try again.",
+    "msg.warp_memory": "Not enough memory to warp {names}, so clips with this audio are silent. Turn warp off for "
+                       "some clips, or shorten them.",
+    "msg.saved_too_big": "The project is now too big for Grooveborn to open again ({where}), so it was saved "
+                         "separately, as {name}. Before you close it, undo the last changes or remove something, then "
+                         "save it again.",
+    "msg.import_too_big": "This import would make the project too big ({where}), so nothing was added.",
     "unit.kb": "{n} KB", "unit.mb": "{n} MB", "unit.gb": "{n} GB",
     "msg.recovery_kept": "The unsaved work couldn't be restored now, so it was kept in {path}. Open it with "
                          "{command} once the problem is solved.",
@@ -313,6 +323,17 @@ RU = {
     "msg.project_no_space": "Чтобы открыть этот файл, нужно {need} свободного места на диске {drive}, куда "
                             "Grooveborn распаковывает аудио, а на нём свободно {free}. Освободите место на этом "
                             "диске и попробуйте ещё раз.",
+    "msg.project_invalid": "Этот файл нельзя открыть: он не является корректным проектом {kind} или повреждён "
+                           "({where}).",
+    "msg.project_newer": "Этот файл нельзя открыть: он сохранён в более новой версии Grooveborn. Обновите Grooveborn "
+                         "и откройте файл снова.",
+    "msg.no_memory": "Для этого не хватает памяти. Закройте другие программы и попробуйте ещё раз.",
+    "msg.warp_memory": "Не хватает памяти для варпа, поэтому не звучат клипы: {names}. Выключите варп у части "
+                       "клипов или укоротите их.",
+    "msg.saved_too_big": "Проект стал слишком большим ({where}), и Grooveborn не сможет открыть его снова. Поэтому он "
+                         "сохранён отдельно, в файле {name}. Прежде чем закрыть проект, отмените последние действия "
+                         "или удалите что-нибудь, а затем сохраните его ещё раз.",
+    "msg.import_too_big": "После импорта проект стал бы слишком большим ({where}), поэтому ничего не добавлено.",
     "unit.kb": "{n} КБ", "unit.mb": "{n} МБ", "unit.gb": "{n} ГБ",
     "msg.recovery_kept": "Сейчас не удалось восстановить автосохранённый проект, поэтому он сохранён в файле "
                          "{path}. Откройте его через {command}, когда проблема будет решена.",
@@ -505,6 +526,16 @@ HY = {
     "msg.project_no_space": "Այս ֆայլը բացելու համար անհրաժեշտ է {need} ազատ տեղ {drive} սկավառակում, որտեղ "
                             "Grooveborn-ն ապափաթեթավորում է աուդիոն, իսկ այնտեղ ազատ է {free}։ Ազատեք տեղ "
                             "այդ սկավառակում և նորից փորձեք։",
+    "msg.project_invalid": "Այս ֆայլը հնարավոր չէ բացել․ այն վավեր {kind} նախագիծ չէ կամ վնասված է ({where})։",
+    "msg.project_newer": "Այս ֆայլը հնարավոր չէ բացել․ այն պահպանվել է Grooveborn-ի ավելի նոր տարբերակով։ "
+                         "Թարմացրեք Grooveborn-ը, ապա նորից բացեք ֆայլը։",
+    "msg.no_memory": "Այս գործողության համար բավարար հիշողություն չկա։ Փակեք մյուս ծրագրերը և նորից փորձեք։",
+    "msg.warp_memory": "Warp-ի համար հիշողությունը քիչ է, ուստի չեն հնչում այս կլիպերը՝ {names}։ Անջատեք որոշ "
+                       "կլիպերի warp-ը կամ կարճացրեք դրանք։",
+    "msg.saved_too_big": "Նախագիծն այժմ չափազանց մեծ է ({where}), և Grooveborn-ը չի կարողանա նորից բացել այն։ Ուստի "
+                         "այն պահպանվեց առանձին՝ {name} ֆայլում։ Փակելուց առաջ հետարկեք վերջին գործողությունները կամ "
+                         "ջնջեք որևէ բան, ապա նորից պահպանեք նախագիծը։",
+    "msg.import_too_big": "Ներմուծումից հետո նախագիծը չափազանց մեծ կդառնար ({where}), ուստի ոչինչ չի ավելացվել։",
     "unit.kb": "{n} ԿԲ", "unit.mb": "{n} ՄԲ", "unit.gb": "{n} ԳԲ",
     "msg.recovery_kept": "Այս պահին չհաջողվեց վերականգնել ավտոմատ պահպանված նախագիծը, ուստի այն պահվել է {path} "
                          "ֆայլում։ Բացեք այն {command} հրամանով, երբ խնդիրը լուծվի։",

@@ -9,7 +9,12 @@ paths:
 
 ## Speed
 - `paintEvent` draws only what is visible: clip to `event.rect()` / the viewport, and loop only over
-  items in that range.
+  items in that range. Imported songs have thousands of steps, points and clips: `ArrangementView._in_view()` for
+  points, `clip_notes(…, window)` for looped notes, `StepGrid` from `event.rect()`, `_placed()` for clips (a cheap guess
+  first, then their ends in one go; for painting and the mouse) and `_on_top()` for piles of them. Notes and clips are
+  compared in beats before a rectangle is made.
+- Look things up once per paint, not per item: `Project.tempo_map()` and `pattern_uses()` go through the whole project.
+- Style only the widgets that change (`MixerPanel._highlight()`): a new stylesheet goes through all of their children.
 - Cache expensive drawing: waveform peaks come precomputed from `SampleStore`; cache `QPainterPath`s
   and pixmaps that don't change while scrolling.
 - Knob drags call `ctx.live_update("params")` (cheap `sync_params`), never a full rebuild; commit the
@@ -20,6 +25,14 @@ paths:
 - `ui/context.py` `Context` connects Document → Engine → views through the `changed(scopes)` signal.
   Views refresh only for the scopes they show.
 - Every edit goes through `Document` (`core.md`); widgets never mutate the project directly.
+- Opening a file (`MainWindow.load()`, DAWproject import) either works or changes nothing: the open project, its view and
+  playhead stay, what was unpacked is removed, and `open_error_text()` says why in the user's language. Every way to
+  another project goes through `_confirm_discard()` (which ends a recording first), `_halt()` and `_switch_to()`.
+- After scope `all` nothing a view held is valid any more: drags end, and boxes show the new value even with the focus.
+- The arrangement's clipboard holds the patterns and samples its clips play: a cut removes an unused pattern, and
+  another project has neither (or a different pattern under the same id).
+- A box (`QSpinBox`…) that can't show the project's value would write its own on the next touch: widen its range on
+  demand, and compare with what was shown before writing (`PianoRollPanel._shown_length`).
 
 ## Design (rule 15)
 - Colours, fonts and the stylesheet live in `ui/theme.py` (`BG…BG4`, `LINE`, `TEXT`, `TEXT_DIM`,
@@ -37,9 +50,15 @@ paths:
   only through `widgets.plain_label()`, `plain_tip()` or `show_message()`, never a bare `QLabel`, `setToolTip`
   or a static `QMessageBox` helper: Qt renders HTML-looking text, and `<img src="//host/…">` would load from
   another computer (rule 9). `test_names_from_a_file_are_never_read_as_html` checks the whole window.
+- Names are cut to their place with `widgets.elided()` (it measures only what could fit; Qt's own `elidedText()` takes
+  milliseconds for a long name) or shown in an `ElidedLabel`, which never makes the window wider.
+- Python's error text is never shown (rule 14): `tr()` says what happened, a `MemoryError` is `msg.no_memory`.
 - Colours from files go into stylesheets only as `QColor(c).name()`, after `core.model.safe_color()`.
 
 ## Layout and painting pitfalls
+- An exception in a `paintEvent` can end the process (Qt aborts with an active painter), not just show an error: no
+  division, `int()` or list access there on a value that `core/validate.py` hasn't bounded.
+- Qt counts pixels in 32 bits (`setRange`, widget sizes at most 16.7 million): bound what is computed from beats.
 - A layout added with `addLayout()` inherits its parent's spacing, often 0: a header row of labels and
   fields gets its own `QWidget` (piano roll, step sequencer), or its controls touch.
 - Emptying a panel's row before filling it again: `widgets.clear_layout(panel, row)` (devices, mixer). It
@@ -54,4 +73,5 @@ paths:
 
 ## Tests
 - `tests/test_ui.py` runs headless (`QT_QPA_PLATFORM=offscreen`) with its own `QSettings` path; add a
-  smoke test for every new window, dialog or panel.
+  smoke test for every new window, dialog or panel. The `slot_errors` fixture fails a test for an exception in a slot
+  or paint event (Qt doesn't pass them on), `shown` collects the message boxes.

@@ -72,9 +72,9 @@ class TempoMap:
             i = np.clip(np.searchsorted(self._s, x, side="right") - 1, 0, len(self._s) - 1)
             ds = x - self._s[i]
             a, k = self._a[i], self._k[i]
-            safe_k = np.where(np.abs(k) < _EPS, 1.0, k)
-            ramp = a * np.expm1(safe_k * ds / 60.0) / safe_k
-            out = self._b[i] + np.where(np.abs(k) < _EPS, a * ds / 60.0, ramp)
+            flat = np.abs(k) < _EPS
+            ramp = a * np.expm1(np.where(flat, 0.0, k * ds / 60.0)) / np.where(flat, 1.0, k)
+            out = self._b[i] + np.where(flat, a * ds / 60.0, ramp)
         return float(out) if np.ndim(out) == 0 else out
 
     def bpm_at(self, beat: float) -> float:

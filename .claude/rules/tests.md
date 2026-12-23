@@ -21,6 +21,8 @@ paths:
 - Every bug fix gets a test that fails without the fix. Every new feature gets a test of its behaviour.
 - Old project files: when the format changes, add a fixture saved in the old format and test that it
   still loads (rule 4).
+- Hostile files: `test_validate.py` puts every hostile value in every place of `full_project()`; what opens must play,
+  save and open again. Add new keys and kinds to `full_project()`, not a test per value.
 - Repo rules are tests too: `test_i18n.py` (three languages), `test_packaging.py` (versions),
   `test_claude_md.py` (CLAUDE.md size and rules files), `test_claude_hooks.py` (the guard hook),
   `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking).

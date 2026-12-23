@@ -3,6 +3,53 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-23 (GB-7)
+
+- **GB-1 skipped again (no browser tool); GB-7 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.
+- **Refuse or repair:** wrong types, unknown kinds, NaN and positions beyond any song are refused. Numbers that only left
+  their control's range are brought into it. *Why:* versions up to 0.1.5 saved such numbers from imported MIDI and
+  DAWproject files. Refusing them would lock the user's work in its file (rule 4), and no knob can show them anyway.
+- **One check before the model is built (`core/validate.py`), not checks inside `Project.from_dict()`.** *Why:* undo
+  and every export copy use `from_dict()`; they would pay for checks on our own data. One module also reads as the
+  file format's specification.
+- **The DAWproject importer's result goes through the same check.** *Why:* the same values reach the same engine.
+- **The message names the place (`tracks[3].clips[0].start`), not the reason.** *Why:* the place needs no translation and is
+  what a bug report needs. The card asked for no English detail, and the reason could quote the file.
+- **A newer format version is refused with its own message.** *Why:* installed copies can't be taught later what
+  version 2 means; "not valid" would be untrue, and opening it could lose what only the newer version knows.
+- **Limits:** 1,000,000 beats, 1,000 tracks, 10,000 sends (tracks × buses), 1,000 devices with 200 delays, 100,000 clips,
+  200,000 automation and tempo points, 5 million played notes, 10,000 samples, names of 256 characters. *Why:* measured: a
+  project at each limit still opens, slowly. They are 10 to 100 times what the window can work with. Sends and delays
+  count apart because of their cost: a knob for every pair of track and bus, 9 MB of sound for every delay.
+- **An import that would pass a limit is taken back. A project that passes one is saved to a new file beside the old
+  one, and stays unsaved.** *Why:* the review imported a 999-track MIDI file; it saved fine and never opened again. A
+  limit only at opening locks the user's work in, and writing over the last file that opens would lose both.
+- **Notes above 127 are folded (8 on drums, 12 elsewhere), not cut.** *Why:* every version recorded up to 136 from the
+  computer keyboard's top octave; cut to 127, seven different drum pads became one hi-hat. The keyboard ends at 127 now.
+- **Warped audio: 20 times each file's own length, 93 minutes shared beyond that, and never more than half of the
+  computer's memory.** *Why:* stretched stems need 1–4 times their length; loops repeated under tempo automation need
+  more, which the shared part covers. A fixed total alone would have silenced a 40-stem remix that works today, and half
+  of the memory alone let a 2-second file take 14 GB and 30 seconds here.
+- **Clips without room are silent and named, an export with them fails.** *Why:* the window must stay usable, but a
+  written file with gaps is worse than none.
+- **Impossible MIDI signatures are ignored (4/4), not guessed.** *Why:* (6, 8) surely means 6/8, but the same mistake with
+  a quarter gives (4, 4), which is a valid 4/16. A half-right guess is harder to notice than 4/4.
+- **Pasted clips go to their own tracks; only the clips of a single track follow the selected one. Another project gets
+  new tracks for them, and its own copy of the pattern.** *Why:* the clipboard's order was random, so two tracks'
+  clips landed on one in half of the tries. Two versions of a song share all ids, so an id says nothing about content.
+- **The undo history shares what an edit didn't change, and also ends at 3 million notes.** *Why:* the audit found 192 MB a
+  step with a million notes; a real song with 100,000 notes needed 5 GB for 300 steps. Now it is 17 MB.
+- **A track whose level runs away (past 300 dB) is silent, and its effects start afresh with the next change.** *Why:* a chain
+  of 300 gains gives NaN, which the sound card, the meters and the master's limiter kept until a restart.
+- **Python's reason for an unreadable MIDI file is no longer shown.** *Why:* "index out of range" helps nobody, and rule
+  14 wants every text in three languages.
+- **The interpreter's thread switch interval stays as it is.** *Why:* a simulation in the speed review suggested late
+  audio blocks during long repaints; on the real sound device none of 2,246 blocks was late (worst 6 of 10.7 ms).
+- **The bugs found on the way were fixed in the same version** (rule 6): they are in the CHANGELOG.
+- **The export test renders 8 beats of the demo instead of 32.** *Why:* it took 12–18 s, most of the suite; the exact
+  length is checked now, which says more than "longer than 10 s".
+- **Version 0.1.6 (patch).** *Why:* security and fixes, no new feature.
+
 ## 2026-12-20 (GB-6)
 
 - **GB-1 skipped again (no browser tool); GB-6 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.

@@ -15,6 +15,11 @@ paths:
 - New DSP code goes in `audio/` (`dsp.py` helpers, `effects.py`, `instruments.py`).
 - Keep state in preallocated arrays sized for the maximum block; reuse buffers (`out=` arguments).
 
+## Another project
+- `Engine.forget()` before `Document.reset()` (`MainWindow._switch_to()`): devices, saved plug-in states and renders of
+  the old project go. The same file opened again has the same ids, and would keep what was never saved.
+- A `rebuild()` that fails releases the plug-ins it had loaded and leaves the last snapshot playing.
+
 ## Rebuild vs sync
 - `Engine.rebuild()`: the timeline or the device list changed. Builds a new `Snapshot` and new device
   objects on the UI thread, then swaps the references; the callback picks them up lock-free.
@@ -26,6 +31,28 @@ paths:
   `Engine.beat_to_sample()/sample_to_beat()`. Never `60 / bpm`.
 - Audio clips: `AudioClip.warp` (`off` / `stretch` / `repitch`) decides how source seconds map to beats
   (`Project.clip_end()`, `Project.audio_seconds_between()`); `warp.py` holds the stretch/repitch DSP.
+- A loop shorter than `MIN_LOOP` samples isn't looped: every pass splits the block, and each piece renders alone.
+- A clip's `source_offset` may be negative (imports): silence until the audio begins, never a negative index.
+
+## Warped audio in memory
+- A warped clip is rendered whole (8 bytes a frame) and kept while it plays, so nothing about its size may come from
+  the project alone: `_compile()` renders only as far as the decoded audio reaches, whatever `duration` says.
+- `WarpCache`: `begin()`, `get()` per clip, `end()` in every `rebuild()`. Renders of one audio file may take
+  `MAX_WARP_RATIO` (20) times its length; what goes beyond shares `SHARED_SECONDS` (93 minutes; seconds, so that an export
+  at 96 kHz has the same room), and all of them end at half of the computer's memory. `end()` drops what no clip plays,
+  except the newest `SPARE_FRAMES` (undo, redo).
+- No room, or a `MemoryError` (in the worker thread too): the clip is silent, its file is in `WarpCache.starved` and the
+  window shows `Engine.unwarped`; the next rebuild tries again. `OfflineRenderer` raises `WarpMemoryError` instead: an
+  export never leaves audio out quietly.
+- A stretch is written piece by piece over the clip's placeholder (`render_stretch(out=…)`), so it needs no second copy;
+  it stops when nothing plays the clip any more. `Engine.shutdown()` closes the cache.
+- "Half of the memory" is what the clips of one snapshot take. For a moment after a tempo change the old and the new
+  renders exist, and an export has its own store and cache.
+
+## Levels and notes without end
+- `TrackRuntime.level()` silences a block past `RUNAWAY` before it reaches a bus: a chain of gains ends in inf and NaN,
+  and filters, echoes, meters and the sound card would keep the NaN. The next rebuild starts that track's effects afresh.
+- A rebuild expands at most `MAX_NOTES` notes for all clips together (`_notes_left`).
 
 ## Devices
 - Parameters are declared once as `ParamSpec` in `core/devices.py`; the engine, the knobs and automation
@@ -40,6 +67,9 @@ paths:
 - Device: `Device(kind="plugin")`, `data` = format, path, uid, name, role, `state` (base64),
   `pinfo` (JSON parameter list); `params` keyed by `str(param_id)`.
 - Call `engine.collect_plugin_states()` before saving or copying a project.
+- Values from the project reach a plug-in only through `PluginDevice._accepted()`: a parameter it has, in its range.
+  A plug-in can report NaN: `_publish()` leaves such parameters out, `devices._parameter_rows()` reads the stored list
+  (`pinfo`) for the knobs and the menus and skips damaged rows: anything but [whole id, text, numbers…].
 - Scanning runs `grooveborn --scan-plugin <format> <path>` in a child process: a crashing plug-in must
   never take the app down. Keep it so.
 - Security: a plug-in is native code the user chose to load. `PluginDevice` loads only through
@@ -58,7 +88,10 @@ paths:
   decodes 5000:1. A refused, damaged or unreadable file goes into `_failed` (`store.failed(path)`); its clips
   are silent and `MainWindow._report_unusable_samples()` names it after Open and Import. Everything that
   allocates is inside the `try`, so a MemoryError marks the file failed instead of escaping.
-- soundfile reads no more frames than the header declares, so `info.frames` bounds the decode.
+- `SampleStore.keep_only(paths)` forgets the audio of the last project and gives its part of the allowance back, before
+  the next one loads.
+- soundfile reads no more frames than the header declares, so `info.frames` bounds the decode. A float file can hold NaN
+  and infinity: `load()` takes them out, so frames in the store are always finite.
 - `dsp.resample()` keeps up/down at about `MAX_RESAMPLE_TERM` 4096 (`resample_ratio()`): resample_poly's filter
   grows with them, and an odd rate (47,999 Hz) gets the nearest small ratio; every standard pair stays exact.
 

@@ -9,8 +9,12 @@ until it finishes the engine plays a repitched placeholder.
 """
 
 import copy
+import ctypes
+import os
+import sys
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -20,6 +24,10 @@ from grooveborn.core.tempo import TempoMap
 
 N_FFT = 2048
 HOP = 512
+FRAME_BYTES = 8  # stereo float32
+MAX_WARP_RATIO = 20  # an audio file's renders may be this many times its own length: a loop repeated under tempo changes…
+SHARED_SECONDS = 5600  # …and what goes beyond that shares 93 minutes (at 48 kHz, 2.1 GB) with all the others
+SPARE_FRAMES = 1 << 25  # renders kept although no clip plays them now (undo and redo want them back): 268 MB
 _WIN = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)).astype(np.float64)
 _OMEGA = 2 * np.pi * np.arange(N_FFT // 2 + 1) / N_FFT
 
@@ -47,17 +55,22 @@ def _princarg(x: np.ndarray) -> np.ndarray:
     return (x + np.pi) % (2 * np.pi) - np.pi
 
 
-def _stretch_channel(x: np.ndarray, centers: np.ndarray, n_out: int) -> np.ndarray:
-    """Phase vocoder with instantaneous-frequency estimation (two analysis frames
-    per synthesis frame), so the analysis hop may vary freely."""
+class Abandoned(Exception):
+    """A background render nobody waits for any more."""
+
+
+def _stretched(x: np.ndarray, centers: np.ndarray, wanted: Callable[[], bool]) -> Iterator[np.ndarray]:
+    """One channel through a phase vocoder with instantaneous-frequency estimation (two analysis frames per synthesis
+    frame), so the analysis hop may vary freely. Yields the result in pieces of up to 256 hops."""
     half = N_FFT // 2
     d = HOP // 4
-    pad = np.concatenate([np.zeros(N_FFT), x, np.zeros(N_FFT + d)])
-    out = np.zeros(n_out + N_FFT * 2)
+    pad = np.concatenate([np.zeros(N_FFT, np.float32), x, np.zeros(N_FFT + d, np.float32)])
     phase = None
-    frames = len(centers)
+    tail = np.zeros(N_FFT)  # of the frames so far, where the next ones overlap it
     base = np.arange(N_FFT)
-    for f0 in range(0, frames, 256):
+    for f0 in range(0, len(centers), 256):
+        if not wanted():
+            raise Abandoned
         c = centers[f0:f0 + 256]
         starts = np.clip(np.round(c).astype(np.int64) - half + N_FFT, 0, len(pad) - N_FFT - d - 1)
         idx = starts[:, None] + base[None, :]
@@ -73,22 +86,32 @@ def _stretch_channel(x: np.ndarray, centers: np.ndarray, n_out: int) -> np.ndarr
         ph = np.cumsum(adv, axis=0)
         phase = ph[-1]
         y = np.fft.irfft(np.abs(x1) * np.exp(1j * ph), n=N_FFT, axis=1) * _WIN
+        done = len(c) * HOP
+        piece = np.zeros(done + N_FFT)
+        piece[:N_FFT] = tail
         for j in range(len(c)):
-            o = (f0 + j) * HOP
-            out[o:o + N_FFT] += y[j]
-    return out[half:half + n_out] / 1.5
+            piece[j * HOP:j * HOP + N_FFT] += y[j]
+        tail = piece[done:]
+        yield piece[:done] / 1.5
 
 
-def render_stretch(src: np.ndarray, clip: AudioClip, tm: TempoMap, sr: int, out_start: int, n: int) -> np.ndarray:
+def render_stretch(src: np.ndarray, clip: AudioClip, tm: TempoMap, sr: int, out_start: int, n: int,
+                   out: np.ndarray | None = None, wanted: Callable[[], bool] = lambda: True) -> np.ndarray:
+    """`n` frames of the clip from `out_start`. Written piece by piece into `out` if given: a clip can be hours long, and
+    a second copy of it would take as much memory again."""
+    if out is None:
+        out = np.empty((n, 2), np.float32)
     frames = n // HOP + 3
     centers = source_positions(clip, tm, sr, out_start, frames * HOP, HOP)
-    out = np.empty((n, 2), np.float32)
-    for ch in (0, 1):
-        out[:, ch] = _stretch_channel(src[:, ch].astype(np.float64), centers, n)
-    # silence outside the source material
-    pos = source_positions(clip, tm, sr, out_start, n, 64)
-    gate = np.repeat((pos >= 0) & (pos < len(src)), 64)[:n]
-    out[~gate] = 0.0
+    at = -N_FFT // 2  # the first frame's middle is the clip's first sample
+    for left, right in zip(_stretched(src[:, 0], centers, wanted), _stretched(src[:, 1], centers, wanted), strict=True):
+        a, b = max(at, 0), min(at + len(left), n)
+        if a < b:
+            pos = source_positions(clip, tm, sr, out_start + a, b - a, 64)
+            heard = np.repeat((pos >= 0) & (pos < len(src)), 64)[:b - a]  # silence outside the source material
+            out[a:b, 0] = np.where(heard, left[a - at:b - at], 0.0)
+            out[a:b, 1] = np.where(heard, right[a - at:b - at], 0.0)
+        at += len(left)
     return out
 
 
@@ -121,55 +144,138 @@ def detect_tempo(frames: np.ndarray, sr: int, lo: float = 70.0, hi: float = 180.
 
 
 class WarpEntry:
-    __slots__ = ("frames", "ready")
+    """A rendered clip. The worker thread writes the stretched audio over the placeholder in `frames`, from the start,
+    and sets `done`; the audio thread plays whatever is there."""
 
-    def __init__(self, frames: np.ndarray, ready: bool) -> None:
-        self.frames = frames
-        self.ready = ready
+    __slots__ = ("done", "frames")
+
+    def __init__(self, frames: np.ndarray, done: bool) -> None:
+        self.frames, self.done = frames, done
+
+
+def physical_memory() -> int:
+    """This computer's memory in bytes; 8 GB if the system doesn't say."""
+    if sys.platform == "win32":
+        class MemoryStatus(ctypes.Structure):  # MEMORYSTATUSEX
+            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32), ("total", ctypes.c_uint64),
+                        ("others", ctypes.c_uint64 * 6)]
+
+        status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) and status.total:
+            return status.total
+    else:
+        try:
+            return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        except (OSError, ValueError):
+            pass
+    return 8 << 30
 
 
 class WarpCache:
-    """Renders warped clips in the background; returns placeholders immediately."""
+    """Renders warped clips in the background; returns placeholders immediately.
 
-    def __init__(self, max_items: int = 48) -> None:
-        self._items: OrderedDict = OrderedDict()
+    A render stays in memory while a clip plays it, and a small file can ask for days of them. So the renders of a
+    project are measured against its audio (MAX_WARP_RATIO, SHARED_SECONDS) and end at `budget` frames, half of the
+    computer's memory. A rebuild calls `begin()`, `get()` for every warped clip and `end()`, which drops the renders
+    nothing plays any more. A clip without room is silent, and its file is in `starved` until the next rebuild.
+    """
+
+    def __init__(self, budget: int | None = None) -> None:
+        self._items: OrderedDict[tuple, WarpEntry] = OrderedDict()
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="warp")
-        self.max_items = max_items
+        self.budget = physical_memory() // 2 // FRAME_BYTES if budget is None else budget
         self.synchronous = False  # offline export renders immediately
-        self._latest: dict[str, tuple] = {}  # clip id -> newest request (stale background jobs are skipped)
+        self._asked: set[tuple] = set()  # keys of the rebuild going on (or the last one)
+        self._playing: set[tuple] = set()  # keys of the last finished rebuild
+        self._frames: Counter[str] = Counter()  # what `_asked` takes, by audio file…
+        self._total = self._shared = 0  # …in all, and how much of it is beyond MAX_WARP_RATIO
+        self.starved: set[str] = set()  # audio files with a silent clip
+
+    def begin(self) -> None:
+        with self._lock:
+            self._asked, self._frames, self._total, self._shared = set(), Counter(), 0, 0
+            self.starved = set()
+
+    def _admit(self, src_key: str, length: int, n: int, sr: int) -> bool:
+        """Count a render of `n` frames of an audio file `length` frames long, if there is room for it."""
+        allowed = MAX_WARP_RATIO * length
+        shared = max(0, self._frames[src_key] + n - allowed) - max(0, self._frames[src_key] - allowed)
+        if self._shared + shared > SHARED_SECONDS * sr or self._total + n > self.budget:
+            self.starved.add(src_key)
+            return False
+        self._frames[src_key] += n
+        self._total += n
+        self._shared += shared
+        return True
+
+    def end(self) -> None:
+        with self._lock:
+            self._playing = self._asked
+            spare = 0
+            for key in reversed(list(self._items)):  # the newest first
+                if key not in self._playing:
+                    spare += len(self._items[key].frames)
+                    if spare > SPARE_FRAMES:
+                        del self._items[key]
+
+    def clear(self) -> None:
+        """Forget every render; one still going on stops soon."""
+        with self._lock:
+            self._asked, self._playing = set(), set()
+            self._items.clear()
+
+    def close(self) -> None:
+        """For good: a long render can't keep the closing app alive."""
+        self.clear()
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+    def _wanted(self, key: tuple) -> bool:
+        return key in self._asked or key in self._playing
 
     def get(self, src: np.ndarray, src_key: str, clip: AudioClip, tm: TempoMap, sr: int,
-            out_start: int, n: int) -> WarpEntry:
+            out_start: int, n: int) -> WarpEntry | None:
+        """The clip's audio, `n` frames from `out_start`; None if there is no memory for it."""
         clip = copy.copy(clip)  # the UI may edit the clip while we render
         tempo_key = (tm.bpm,) if tm.constant else (tm.bpm, tm.points, clip.start)
         key = (src_key, sr, clip.warp, round(clip.source_offset, 6), round(clip.duration, 6),
                round(clip.source_bpm, 4), n, tempo_key)
         with self._lock:
+            if key not in self._asked:
+                if not self._admit(src_key, len(src), n, sr):
+                    return None
+                self._asked.add(key)
             e = self._items.get(key)
             if e is not None:
                 self._items.move_to_end(key)
                 return e
-        self._latest[clip.id] = key
-        if clip.warp == "repitch" or self.synchronous:
-            fn = render_repitch if clip.warp == "repitch" else render_stretch
-            e = WarpEntry(fn(src, clip, tm, sr, out_start, n), True)
-        else:
-            e = WarpEntry(render_repitch(src, clip, tm, sr, out_start, n), False)
-
-            def job(entry=e, args=(src, clip, tm, sr, out_start, n), cid=clip.id, k=key):
-                try:
-                    if self._latest.get(cid) == k:  # still wanted (the user may have moved on)
-                        entry.frames = render_stretch(*args)
-                    else:
-                        with self._lock:
-                            self._items.pop(k, None)
-                finally:
-                    entry.ready = True
-
-            self._pool.submit(job)
+        args = (src, clip, tm, sr, out_start, n)
+        stretch = clip.warp != "repitch"
+        try:
+            now = render_stretch if stretch and self.synchronous else render_repitch
+            e = WarpEntry(now(*args), done=now is render_stretch or not stretch)
+        except MemoryError:  # under the budget, but other programs need the memory
+            self.starved.add(src_key)
+            return None
         with self._lock:
             self._items[key] = e
-            while len(self._items) > self.max_items:
-                self._items.popitem(last=False)
+        if stretch and not self.synchronous:
+            self._pool.submit(self._stretch, key, args)
         return e
+
+    def _stretch(self, key: tuple, args: tuple) -> None:
+        """Worker thread: put the stretched audio in the placeholder's place, if the clip still plays it."""
+        while (entry := self._items.get(key)) is not None and not entry.done:
+            try:
+                render_stretch(*args, out=entry.frames, wanted=lambda: self._wanted(key))
+                entry.done = True
+            except Abandoned:
+                with self._lock:
+                    if not self._wanted(key):  # the user moved on; if they come back later, `get()` starts again
+                        self._items.pop(key, None)
+            except MemoryError:  # as if `get()` had had no room; the next rebuild tries again
+                entry.frames = np.zeros((0, 2), np.float32)
+                with self._lock:
+                    self._items.pop(key, None)
+                self.starved.add(key[0])
+                return

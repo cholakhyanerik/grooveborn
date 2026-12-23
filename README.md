@@ -70,7 +70,7 @@ uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 
 ```
 src/grooveborn/
-  core/      model, document (snapshot undo), project files, MIDI, DAWproject, presets
+  core/      model, document (snapshot undo), project files and what they may hold, MIDI, DAWproject, presets
   audio/     engine (real-time + offline render), instruments, effects, DSP, samples, MIDI input,
              warp (time-stretch / repitch), plugins/ (CLAP + VST3 hosts written with ctypes, scanner)
   ui/        main window, arrangement, piano roll, step sequencer, mixer, devices, browser, dialogs
@@ -105,8 +105,8 @@ tests/       pytest suite (core, engine, plug-in mocks, i18n, UI smoke tests, pa
 ## Roadmap
 
 The road to 1.0 is the task board in [TASKS.md](TASKS.md): Store release in three languages, count-in and
-punch-in recording, pitch bend / mod wheel / sustain / MIDI learn, plug-in delay compensation, hardening against
-hostile project files, and macOS/Linux downloads. Changes per version: [CHANGELOG.md](CHANGELOG.md).
+punch-in recording, pitch bend / mod wheel / sustain / MIDI learn, plug-in delay compensation and macOS/Linux
+downloads. Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 

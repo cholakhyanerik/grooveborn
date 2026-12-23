@@ -17,10 +17,9 @@ import numpy as np
 
 from grooveborn.audio.instruments import ALL_OFF, KILL, NOTE_OFF, NOTE_ON
 from grooveborn.audio.plugins.base import PluginError, PluginInfo, PluginInstance, Transport
-from grooveborn.core.devices import PLUGIN, PLUGIN_TEXT
-from grooveborn.core.model import Device
+from grooveborn.core.devices import MAX_LISTED_PARAMS, PLUGIN, PLUGIN_TEXT
+from grooveborn.core.model import Device, is_number
 
-MAX_LISTED_PARAMS = 256
 SILENT_BLOCKS = 400  # stop calling an idle instrument after ~4 s of silence (at 512-frame blocks)
 NOT_SCANNED = "not-scanned"  # PluginDevice.error: the user's plug-in scan didn't find this plug-in
 
@@ -69,6 +68,7 @@ class PluginDevice:
         self.error = ""
         self.inst: PluginInstance | None = None
         self.values: dict[str, float] = {}
+        self.ranges: dict[str, tuple[float, float]] = {}  # of every parameter the plug-in has, listed or not
         self.pending: deque = deque()  # (param id, value) to send with the next block
         self.mirror: dict[int, float] = {}  # host-side automation to show in the plug-in GUI
         self.max_block = max_block
@@ -102,7 +102,9 @@ class PluginDevice:
     def _publish(self, device: Device) -> None:
         """Store parameter info in the device (for UI and automation) and read current values."""
         inst = self.inst
-        params = [p for p in inst.params() if not p.hidden][:MAX_LISTED_PARAMS]
+        usable = [p for p in inst.params() if is_number(p.default) and is_number(p.hi - p.lo)]  # neither NaN nor endless
+        self.ranges = {str(p.id): (p.lo, p.hi) for p in usable}
+        params = [p for p in usable if not p.hidden][:MAX_LISTED_PARAMS]
         pinfo = [[p.id, p.name, p.lo, p.hi, p.default, p.steps, int(p.automatable)] for p in params]
         raw = json.dumps(pinfo, ensure_ascii=False, separators=(",", ":"))
         if device.data.get("pinfo") != raw:
@@ -110,6 +112,7 @@ class PluginDevice:
         device.data["fmt"] = inst.info.format
         for p in params:
             v = float(inst.get_param(p.id))
+            v = v if is_number(v) else p.default  # a NaN would reach the knobs and the project file
             self.values[str(p.id)] = v
             device.params[str(p.id)] = v
         PLUGIN_TEXT[device.id] = lambda pid, v, i=inst: i.param_text(int(pid), v)
@@ -118,17 +121,20 @@ class PluginDevice:
     def update(self, device: Device, samples=None) -> None:
         self.set_params(device.params)
 
+    def _accepted(self, pid: str, value: float) -> float | None:
+        """`value` in the parameter's range, or None for a NaN or a parameter the plug-in doesn't have: ids and values
+        come from the project file, and native code may not check them."""
+        value, lo_hi = float(value), self.ranges.get(pid)
+        return min(max(value, lo_hi[0]), lo_hi[1]) if lo_hi and is_number(value) else None
+
     def set_params(self, params: dict[str, float]) -> None:
         for k, v in params.items():
             if self.values.get(k) != v:
                 self.values[k] = v
-                try:
-                    pid = int(k)
-                except ValueError:
-                    continue
-                self.pending.append((pid, float(v)))
-                if self.inst is not None:
-                    self.inst.set_param_ui(pid, float(v))
+                sent = self._accepted(k, v)
+                if sent is not None:
+                    self.pending.append((int(k), sent))
+                    self.inst.set_param_ui(int(k), sent)
 
     def set_tempo(self, bpm: float) -> None:
         pass
@@ -159,6 +165,7 @@ class PluginDevice:
         return out
 
     def destroy(self) -> None:
+        self.ranges = {}  # nothing is sent any more
         if self.inst is not None:
             self.inst.destroy()
             self.inst = None
@@ -169,12 +176,10 @@ class PluginDevice:
         """Automation (audio thread)."""
         if self.values.get(pid) != value:
             self.values[pid] = value
-            try:
-                ipid = int(pid)
-            except ValueError:
-                return
-            self.pending.append((ipid, float(value)))
-            self.mirror[ipid] = float(value)
+            sent = self._accepted(pid, value)
+            if sent is not None:
+                self.pending.append((int(pid), sent))
+                self.mirror[int(pid)] = sent
 
     def _params(self) -> list:
         out = []

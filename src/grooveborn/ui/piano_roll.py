@@ -18,12 +18,14 @@ from grooveborn.core.model import Note
 from grooveborn.core.timeline import note_name, snap, snap_floor
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
+from grooveborn.ui.widgets import ElidedLabel
 
 KEYS_W = 58
 RULER_H = 22
 VEL_H = 74
 KEY_H = 13
 BLACK = {1, 3, 6, 8, 10}
+LENGTHS = 0.25, 256.0  # bars the length box offers
 
 
 class PianoRollView(QAbstractScrollArea):
@@ -105,11 +107,12 @@ class PianoRollView(QAbstractScrollArea):
         return QRectF(self.bx(n.start), self.py(n.pitch) + 1, max(3.0, n.length * self.ppb - 1), KEY_H - 2)
 
     def hit(self, pos) -> tuple[Note, str] | None:
+        beat, pitch, least = self.xb(pos.x()), self.yp(pos.y()), 4 / self.ppb  # notes are at least 3 pixels wide
         for n in reversed(self.notes()):
-            r = self.note_rect(n)
-            if r.contains(pos):
-                edge = "right" if r.right() - pos.x() < min(6, r.width() / 3) else ""
-                return n, edge
+            if n.pitch == pitch and n.start <= beat <= n.start + max(n.length, least):
+                r = self.note_rect(n)
+                if r.contains(pos):
+                    return n, "right" if r.right() - pos.x() < min(6, r.width() / 3) else ""
         return None
 
     def vel_area(self) -> QRectF:
@@ -154,10 +157,11 @@ class PianoRollView(QAbstractScrollArea):
         xe = self.bx(pat.length)
         p.fillRect(QRectF(xe, RULER_H, vw, grid_bottom), QColor(0, 0, 0, 90))
         col = QColor(track.color)
+        first = self.xb(KEYS_W - 4)  # notes are at least 3 pixels wide
         for n in pat.notes:
-            r = self.note_rect(n)
-            if r.right() < KEYS_W or r.left() > vw or r.bottom() < RULER_H or r.top() > grid_bottom:
+            if n.start > b1 or n.start + n.length < first or not lo <= n.pitch <= hi:
                 continue
+            r = self.note_rect(n)
             c = QColor(col)
             c.setAlphaF(0.45 + 0.55 * n.velocity)
             p.setPen(QPen(QColor("#ffffff") if id(n) in self.sel else c.darker(170), 1.2))
@@ -239,10 +243,11 @@ class PianoRollView(QAbstractScrollArea):
         label = p.fontMetrics().elidedText(tr("label.velocity"), Qt.TextElideMode.ElideRight, KEYS_W - 6)
         p.drawText(QRectF(4, a.top() + 2, KEYS_W - 6, 14), label)
         p.setClipRect(a.toRect())
+        first, last = self.xb(KEYS_W - 4), self.xb(vw)
         for n in pat.notes:
-            x = self.bx(n.start)
-            if x < KEYS_W - 4 or x > vw:
+            if not first <= n.start <= last:
                 continue
+            x = self.bx(n.start)
             h = (VEL_H - 10) * n.velocity
             c = QColor("#ffffff") if id(n) in self.sel else col
             p.setPen(QPen(c, 2))
@@ -519,11 +524,11 @@ class PianoRollPanel(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         self.view = PianoRollView(ctx)
-        self.title = QLabel()
-        self.title.setTextFormat(Qt.TextFormat.PlainText)  # track and pattern names come from files
+        self.title = ElidedLabel()  # track and pattern names come from files
         self.title.setObjectName("dim")
         self.length = QDoubleSpinBox()
-        self.length.setRange(0.25, 256)
+        self.length.setRange(*LENGTHS)
+        self._shown_length = self.length.value()
         self.length.setDecimals(2)
         self.length.setSingleStep(1)
         self.length.setSuffix(" " + tr("unit.bars"))
@@ -565,6 +570,8 @@ class PianoRollPanel(QWidget):
         self._on_changed({"all"})
 
     def _on_changed(self, scopes) -> None:
+        if "all" in scopes:
+            self.view._drag = None  # another project, or another state of this one: the notes that were held are gone
         t = self.view.target()
         self.stack.setCurrentIndex(1 if t else 0)
         if not t:
@@ -573,15 +580,18 @@ class PianoRollPanel(QWidget):
         users = self.ctx.project.pattern_users(pat.id)
         self.title.setText(f"{track.name}  ·  {pat.name}" + (f"  ·  {tr('label.linked', n=users)}" if users > 1 else ""))
         self.unique.setVisible(users > 1)
-        if not self.length.hasFocus():
+        if "all" in scopes or not self.length.hasFocus():
+            bars = pat.length / self.ctx.project.beats_per_bar()
             self.length.blockSignals(True)
-            self.length.setValue(pat.length / self.ctx.project.beats_per_bar())
+            self.length.setRange(min(LENGTHS[0], bars), max(LENGTHS[1], bars))  # imported patterns can be longer
+            self.length.setValue(bars)
             self.length.blockSignals(False)
+            self._shown_length = self.length.value()
         self.view.refresh()
 
     def _length_changed(self) -> None:
         t = self.view.target()
-        if not t:
+        if not t or self.length.value() == self._shown_length:  # the box only shows two decimals: leaving it is no edit
             return
         beats = self.length.value() * self.ctx.project.beats_per_bar()
         if abs(beats - t[2].length) > 1e-6:

@@ -1,6 +1,7 @@
 import json
 import os
 import zipfile
+from itertools import pairwise
 
 import pytest
 
@@ -12,6 +13,7 @@ from grooveborn.core.model import AUDIO, INSTRUMENT, MidiClip, Note, Pattern, Pr
 from grooveborn.core.presets import build_demo
 from grooveborn.core.project_io import ArchiveTooLarge, load_project, local_audio_path, local_file_path, save_project
 from grooveborn.core.timeline import clip_notes, format_position
+from grooveborn.core.validate import InvalidProject
 
 
 def test_clip_notes_loops_pattern():
@@ -264,7 +266,7 @@ def test_load_project_accepts_only_stored_and_deflated_members(tmp_path, member)
         for name, blob in blobs.items():
             z.writestr(name, blob, zipfile.ZIP_BZIP2 if name == member else zipfile.ZIP_STORED)
     cache = tmp_path / "cache"
-    with pytest.raises(zipfile.BadZipFile, match="compression method"):
+    with pytest.raises(InvalidProject, match="compression method"):
         load_project(path, cache)
     assert not cache.exists() or not any(cache.iterdir())
 
@@ -284,7 +286,7 @@ def test_load_project_bounds_the_values_in_project_json(tmp_path, monkeypatch):
     monkeypatch.setattr(project_io, "MAX_VALUES", 1000)
     path = tmp_path / "many.grooveborn"
     _crafted_project(path, [], {}, pad=[0.5] * 2000)
-    with pytest.raises(ValueError, match="values"):
+    with pytest.raises(InvalidProject, match="values"):
         load_project(path, tmp_path / "cache")
 
 
@@ -303,7 +305,7 @@ def test_load_project_limits_how_many_files_it_unpacks(tmp_path, monkeypatch):
     samples = [{"id": i, "name": i, "path": f"samples/{i}.wav"} for i in ("a", "b")]
     path = tmp_path / "two.grooveborn"
     _crafted_project(path, samples, {s["path"]: b"" for s in samples})
-    with pytest.raises(ValueError, match="at most 1"):
+    with pytest.raises(InvalidProject, match="at most 1"):
         load_project(path, tmp_path / "cache")
 
 
@@ -318,7 +320,7 @@ def test_dawproject_import_refuses_xml_that_explodes_in_memory(tmp_path, monkeyp
     monkeypatch.setattr(dawproject, "MAX_ELEMENTS", 10)
     path = tmp_path / "x.dawproject"
     _zip(path, {"project.xml": xml})
-    with pytest.raises(ValueError, match="DTD|elements"):
+    with pytest.raises(InvalidProject, match="DTD|elements"):
         import_dawproject(str(path), str(tmp_path / "ex"))
 
 
@@ -393,19 +395,19 @@ def test_load_project_removes_a_half_written_file(tmp_path):
     raw[info.header_offset + 30 + len(info.filename) + len(info.extra) + 100] ^= 0xFF
     path.write_bytes(raw)
     cache = tmp_path / "cache"
-    with pytest.raises(zipfile.BadZipFile):
+    with pytest.raises(InvalidProject):
         load_project(path, cache)
     assert not any(cache.iterdir())
 
 
-def test_load_project_removes_its_audio_when_the_project_data_is_broken(tmp_path):
+def test_load_project_unpacks_nothing_when_the_project_data_is_broken(tmp_path):
     path = tmp_path / "broken.grooveborn"
     _crafted_project(path, [{"id": "a", "name": "a", "path": "samples/a.wav"}], {"samples/a.wav": os.urandom(100)},
                      tracks=[{"broken": True}])
     cache = tmp_path / "cache"
-    with pytest.raises((KeyError, TypeError, ValueError)):  # GB-7 gives this a translated message
+    with pytest.raises(InvalidProject, match=r"tracks\[0\]\.id"):
         load_project(path, cache)
-    assert not any(cache.iterdir())
+    assert not cache.exists()
 
 
 def _dawproject(tmp_path, clips: int, samples: int = 1):
@@ -481,6 +483,78 @@ def test_dawproject_import_removes_what_it_unpacked_when_it_fails(tmp_path, monk
     assert not any(ex.iterdir())
 
 
+def _edited(path, *changes: tuple[bytes, bytes]):
+    """The .dawproject at `path` with its project.xml changed."""
+    with zipfile.ZipFile(path) as z:
+        members = {n: z.read(n) for n in z.namelist()}
+    for old, new in changes:
+        assert old in members["project.xml"], old
+        members["project.xml"] = members["project.xml"].replace(old, new)
+    _zip(path, members)
+    return path
+
+
+@pytest.mark.parametrize("changes", [
+    [(b'value="120"', b'value="fast"')], [(b'value="120"', b'value="0"')], [(b'value="120"', b'value="nan"')],
+    [(b'time="0"', b'time="1e300"')], [(b"<Project", b"<Projec")],
+    [(b"<Structure>", b"<Structure>" + b"<Track/>" * 1100)],
+])
+def test_dawproject_import_refuses_garbage_and_keeps_no_audio(tmp_path, changes):
+    """The audio is unpacked clip by clip; a value only the last check refuses used to leave it behind."""
+    ex = tmp_path / "ex"
+    with pytest.raises(InvalidProject):
+        import_dawproject(str(_edited(_dawproject(tmp_path, 1), *changes)), str(ex))
+    assert not ex.exists() or not any(ex.iterdir())
+
+
+def test_an_archive_that_points_before_its_beginning_is_damaged(tmp_path):
+    """zipfile then seeks to a negative place, and the user read "[Errno 22] Invalid argument"."""
+    path = tmp_path / "x.grooveborn"
+    _crafted_project(path, [], {})
+    raw = bytearray(path.read_bytes())
+    end = raw.rindex(b"PK\x05\x06")
+    offset = int.from_bytes(raw[end + 16:end + 20], "little")
+    raw[end + 16:end + 20] = (offset + 5000).to_bytes(4, "little")
+    path.write_bytes(raw)
+    with pytest.raises(InvalidProject):
+        load_project(path, tmp_path / "cache")
+
+
+def test_dawproject_import_refuses_too_many_tempo_points_first(tmp_path, monkeypatch):
+    from grooveborn.core import dawproject
+
+    path = _edited(_dawproject(tmp_path, 1), (b"</Arrangement>", b'<TempoAutomation timeUnit="beats">' + b"".join(
+        b'<RealPoint time="%d" value="120"/>' % i for i in range(20)) + b"</TempoAutomation></Arrangement>"))
+    assert len(import_dawproject(str(path), str(tmp_path / "ex")).tempo_points) == 20
+    monkeypatch.setattr(dawproject, "MAX_POINTS", 19)
+    with pytest.raises(InvalidProject, match="tempo points"):
+        import_dawproject(str(path), str(tmp_path / "ex"))
+
+
+def test_dawproject_import_brings_odd_values_in_range(tmp_path):
+    """Other DAWs' numbers may leave our controls' ranges: the import still opens, saves and opens again."""
+    path = _edited(_dawproject(tmp_path, 1), (b'numerator="4"', b'numerator="0"'), (b'value="0.5"', b'value="7"'))
+    p = import_dawproject(str(path), str(tmp_path / "ex"))
+    assert p.numerator == 1 and p.tracks[0].pan == 1.0
+    save_project(p, tmp_path / "x.grooveborn")
+    assert load_project(tmp_path / "x.grooveborn", tmp_path / "cache").tracks[0].pan == 1.0
+
+
+def test_dawproject_fades_in_beats_become_seconds(tmp_path):
+    """Bitwig writes a clip's fades in beats; they were read as seconds."""
+    path = _edited(_dawproject(tmp_path, 1), (b'fadeTimeUnit="seconds" fadeInTime="0" fadeOutTime="0"',
+                                              b'fadeTimeUnit="beats" fadeInTime="0.1" fadeOutTime="0.05"'))
+    clip = import_dawproject(str(path), str(tmp_path / "ex")).tracks[0].clips[0]
+    assert (round(clip.fade_in, 6), round(clip.fade_out, 6)) == (0.05, 0.025)  # at 120 BPM
+
+
+def test_dawproject_start_offset_in_beats_becomes_seconds(tmp_path):
+    path = _edited(_dawproject(tmp_path, 1), (b'contentTimeUnit="seconds" playStart="0"',
+                                              b'contentTimeUnit="beats" playStart="0.1"'))
+    clip = import_dawproject(str(path), str(tmp_path / "ex")).tracks[0].clips[0]
+    assert round(clip.source_offset, 6) == 0.05  # at 120 BPM
+
+
 def test_dawproject_import_never_touches_a_network_path(tmp_path, monkeypatch):
     import numpy as np
     import soundfile as sf
@@ -518,6 +592,214 @@ def test_midi_roundtrip(tmp_path):
     assert total > 100
 
 
+def _midi_file(path, events: bytes, ppq: int = 96) -> str:
+    body = events + b"\x00\xff\x2f\x00"
+    path.write_bytes(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1]) + ppq.to_bytes(2, "big") + b"MTrk"
+                     + len(body).to_bytes(4, "big") + body)
+    return str(path)
+
+
+NOTE_ON, NOTE_OFF = b"\x00\x90\x3c\x64", b"\x60\x80\x3c\x00"
+
+
+@pytest.mark.parametrize(("signature", "expected"), [((6, 3), (6, 8)), ((6, 8), (4, 4)), ((0, 2), (4, 4)), ((4, 255), (4, 4))])
+def test_midi_time_signatures_that_cant_be_true_are_ignored(tmp_path, signature, expected):
+    """A denominator of 2**255 made the arrangement draw bar lines without end; 6/8 written as (6, 8) became 6/256."""
+    data = read_midi(_midi_file(tmp_path / "x.mid", b"\x00\xff\x58\x04" + bytes([*signature, 24, 8]) + NOTE_ON + NOTE_OFF))
+    assert (data.numerator, data.denominator) == expected and len(data.tracks[0].notes) == 1
+
+
+@pytest.mark.parametrize(("tempo", "bpm"), [(b"\x07\xa1\x20", 120.0), (b"\x00\x00\x00", 120.0), (b"\x00\x00\x01", 10_000.0)])
+def test_midi_tempos_stay_usable(tmp_path, tempo, bpm):
+    assert read_midi(_midi_file(tmp_path / "x.mid", b"\x00\xff\x51\x03" + tempo + NOTE_ON + NOTE_OFF)).bpm == bpm
+
+
+@pytest.mark.parametrize(("events", "ppq"), [
+    (NOTE_ON + b"\x80" * 50 + NOTE_OFF, 96),  # a number that never ends
+    ((b"\xff\xff\xff\x7f" + NOTE_ON[1:]) + (b"\xff\xff\xff\x7f" + NOTE_OFF[1:]), 96),  # hundreds of days long
+])
+def test_midi_files_with_impossible_numbers_are_refused(tmp_path, events, ppq):
+    with pytest.raises(ValueError):
+        read_midi(_midi_file(tmp_path / "x.mid", events, ppq))
+
+
+def test_a_midi_name_event_ends_with_its_track(tmp_path):
+    """Each of a thousand tiny tracks could name itself with the rest of the file: 2 MB took gigabytes and minutes."""
+    import tracemalloc
+
+    track = b"\x00\xff\x03\xff\xff\xff\x7f" + b"A" * 1000 + NOTE_ON + NOTE_OFF
+    chunk = b"MTrk" + (7).to_bytes(4, "big") + track[:7] + b"MTrk" + len(track).to_bytes(4, "big") + track
+    path = tmp_path / "x.mid"
+    path.write_bytes(b"MThd" + bytes([0, 0, 0, 6, 0, 1, 7, 208, 0, 96]) + chunk * 1000)
+    tracemalloc.start()
+    read_midi(str(path))
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 20 * path.stat().st_size
+
+
+def test_midi_export_of_a_clip_that_begins_before_the_song(tmp_path):
+    """A negative time (DAWproject files can have one) made the export loop and fill the memory. What begins before
+    the song is never played, so it isn't exported."""
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "synth")
+    c = doc.add_midi_clip(t.id, 0.0, 8.0, [Note(60, 0.0, 1.0), Note(62, 5.0, 1.0)])
+    c.start = -4.0
+    project_to_midi(doc.project, str(tmp_path / "x.mid"))
+    assert [(n.pitch, n.start) for n in read_midi(str(tmp_path / "x.mid")).tracks[0].notes] == [(62, 1.0)]
+
+
+def test_midi_export_of_a_far_tempo_point_is_quick():
+    """Every quarter beat up to the last point is looked at: one by one that took minutes for a far one."""
+    from grooveborn.core.midifile import tempo_steps
+
+    p = Project(tempo_points=[(0.0, 120.0), (2.0, 60.0), (900_000.0, 60.0)])
+    steps = tempo_steps(p)
+    assert steps[0][0] == 0.0 and [b for b, _ in steps] == [i / 4 for i in range(9)]
+    assert steps[-1][1] == 60.0 and all(a[1] > b[1] for a, b in pairwise(steps))
+    assert tempo_steps(Project(tempo_points=[(-4.0, 90.0)])) == [(0.0, 90.0)]
+
+
+def test_a_duplicated_tracks_automation_moves_its_own_devices():
+    """The copy's lanes still named the original's devices, so its automation did nothing."""
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "synth")
+    fx = doc.add_effect(t.id, "filter")
+    for target in (f"dev:{t.instrument.id}:cutoff", f"dev:{fx.id}:mix", "volume", "dev:gone:x"):
+        doc.automation_lane(t.id, target)
+    d = doc.duplicate_track(t.id)
+    assert [a.target for a in d.automation] == [f"dev:{d.instrument.id}:cutoff", f"dev:{d.effects[0].id}:mix", "volume",
+                                               "dev:gone:x"]
+
+
+def test_a_duplicated_track_keeps_its_clips_linked():
+    """Every clip got its own copy of the pattern: editing one no longer changed the others."""
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "drums")
+    a = doc.add_midi_clip(t.id, 0, 4, [Note(36, 0, 0.25)])
+    doc.duplicate_clips([a.id])
+    doc.add_midi_clip(t.id, 8, 4, [Note(38, 0, 0.25)])
+    d = doc.duplicate_track(t.id)
+    first, second, third = (c.pattern_id for c in d.clips)
+    assert first == second != third and not {first, third} & {c.pattern_id for c in t.clips}
+    assert [n.pitch for n in doc.project.patterns[first].notes] == [36] and len(doc.project.patterns) == 4
+
+
+def test_the_undo_history_shares_what_didnt_change():
+    """Every step held its own copy of every note: 300 edits of a song with 100,000 notes came to 6 GB."""
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "synth")
+    big = doc.add_midi_clip(t.id, 0.0, 4.0, [Note(60, i / 1000, 0.1) for i in range(3000)])
+    for i in range(20):
+        doc.add_midi_clip(t.id, 4.0 * i, 4.0, [Note(61, 0.0, 1.0)])
+    held = {id(p) for _, state in doc._undo for p in state["patterns"] if p["id"] == big.pattern_id}
+    assert len(held) == 1 and len(doc._undo) == 22
+    doc.undo(), doc.undo(), doc.redo()
+    held = {id(p) for _, state in doc._undo + doc._redo for p in state["patterns"] if p["id"] == big.pattern_id}
+    assert len(held) == 1
+
+
+def test_a_history_that_holds_too_much_lets_go_of_its_oldest_steps(monkeypatch):
+    from grooveborn.core import document
+
+    monkeypatch.setattr(document, "MAX_HISTORY_NOTES", 5000)
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "synth")
+    clip = doc.add_midi_clip(t.id, 0.0, 4.0, [Note(60, i / 1000, 0.1) for i in range(1000)])
+    states = []
+    for i in range(12):
+        states.append(doc.project.to_dict())
+        with doc.edit("change", "content"):
+            doc.project.patterns[clip.pattern_id].notes[i].pitch = 10
+    assert len(doc._undo) == 5
+    for want in reversed(states[-5:]):
+        doc.undo()
+        assert doc.project.to_dict() == want
+    assert not doc.can_undo()
+
+
+def test_redo_always_reaches_the_newest_work(monkeypatch):
+    """The limit cut the front of the redo list as well: there it is the latest state, and it was gone."""
+    from grooveborn.core import document
+
+    monkeypatch.setattr(document, "MAX_HISTORY_NOTES", 5000)
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "synth")
+    clip = doc.add_midi_clip(t.id, 0.0, 4.0, [Note(60, i / 1000, 0.1) for i in range(1600)])
+    for i in range(6):
+        with doc.edit("change", "content"):
+            doc.project.patterns[clip.pattern_id].notes[i].pitch = 10
+    newest = doc.project.to_dict()
+    while doc.undo():
+        pass
+    while doc.redo():
+        pass
+    assert doc.project.to_dict() == newest
+
+
+def test_a_reset_that_fails_brings_the_open_project_back():
+    doc = Document()
+    doc.add_track(INSTRUMENT, "synth")
+    before, seen = doc.project, []
+
+    def engine(_scopes) -> None:
+        seen.append(doc.project)
+        if doc.project is not before:
+            raise MemoryError
+
+    doc.subscribe(engine)
+    with pytest.raises(MemoryError):
+        doc.reset(Project(), "other")
+    assert doc.project is before is seen[-1] and doc.path is None and doc.dirty and doc.can_undo()
+
+
+def test_a_failed_reset_frees_the_memory_before_the_old_project_comes_back():
+    """The exception held the frames, and with them everything that had filled the memory."""
+    import weakref
+
+    class Lots:
+        pass
+
+    doc, alive = Document(), []
+
+    def engine(_scopes) -> None:
+        if alive:
+            alive.append(alive[0]() is not None)
+            return
+        lots = Lots()
+        alive.append(weakref.ref(lots))
+        raise MemoryError
+
+    doc.subscribe(engine)
+    with pytest.raises(MemoryError):
+        doc.reset(Project())
+    assert alive[1:] == [False]
+
+
+def test_names_survive_the_exchange_formats(tmp_path):
+    """A NUL from a MIDI file or half of an emoji in a track name made a DAWproject file that nothing can open."""
+    data = read_midi(_midi_file(tmp_path / "x.mid", b"\x00\xff\x03\x05A\x00B\nC" + NOTE_ON + NOTE_OFF))
+    assert data.tracks[0].name == "A B C"
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, "synth", "A\x00B \ud83d\uffff")
+    doc.add_midi_clip(t.id, 0.0, 4.0, [Note(60, 0.0, 1.0)], "p\x01")
+    export_dawproject(doc.project, str(tmp_path / "x.dawproject"), {})
+    assert import_dawproject(str(tmp_path / "x.dawproject"), str(tmp_path / "ex")).tracks[0].name == "A B ? "
+    project_to_midi(doc.project, str(tmp_path / "y.mid"))
+
+
+def test_a_reset_ends_an_edit_that_is_still_going_on():
+    """A file opened while a clip was held with the mouse: no later edit reached the engine, and closing asked nothing."""
+    doc = Document()
+    doc.begin("drag")
+    doc.reset(Project())
+    assert not doc.in_transaction
+    seen = []
+    doc.subscribe(seen.append)
+    doc.add_track(INSTRUMENT, "synth")
+    assert seen and doc.dirty and doc.can_undo()
+
+
 def test_dawproject_roundtrip(tmp_path):
     doc = Document()
     build_demo(doc)
@@ -541,3 +823,17 @@ def test_project_json_is_serialisable():
 def test_format_position():
     assert format_position(0, 4) == "1.1.000"
     assert format_position(5.5, 4) == "2.2.480"
+
+
+@pytest.mark.parametrize("points", [[], [(0.0, 90.0), (20.0, 200.0), (60.0, 40.0)]])
+def test_content_end_is_the_end_of_the_last_clip(points):
+    from grooveborn.core.model import AudioClip, Track
+
+    p = Project(tempo_points=points)
+    assert p.content_end() == 0.0
+    clips = [AudioClip("a", "s", 3.0, 0.0, 40.0), AudioClip("b", "s", 70.0, 0.0, 9.0), MidiClip("c", "p", 50.0, 25.0),
+             AudioClip("d", "s", 1.0, 0.0, 30.0, warp="stretch", source_bpm=150.0), AudioClip("e", "s", -9.0, 0.0, 1.0)]
+    for i in range(1, len(clips) + 1):
+        for some in (clips[:i], clips[-i:]):
+            p.tracks = [Track("t", "T", AUDIO, clips=some[::2]), Track("u", "U", AUDIO, clips=some[1::2])]
+            assert p.content_end() == pytest.approx(max(0.0, *(p.clip_end(c) for c in some)))

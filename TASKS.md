@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-30
+**Next free id:** GB-32
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -59,15 +59,6 @@ The packaged app runs from a read-only install folder with its own app-data: pat
 - [ ] the Store page (`https://apps.microsoft.com/detail/<Store ID>`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
       first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
-
-### GB-7 · Hostile projects: validate `project.json`
-`security` · `P2` · `S` · SEC · depends on: —
-- [ ] wrong types or values → a translated "not a valid Grooveborn project" message, never a traceback
-- [ ] the same message for what only a crafted archive does (GB-6 shows them with an English detail): a
-      DTD or too many elements in project.xml, too many audio files, an unknown packing method
-- [ ] clip values bounded before use: `warp.py` allocates `np.zeros((n, 2))` with `n` from a clip's `duration` and
-      `source_bpm` (a crafted value commits tens of GB); same for lengths, positions and counts
-- [ ] fuzz-style tests: missing keys, wrong types, huge numbers, unknown device kinds
 
 ### GB-8 · Engine block-time benchmark in the tests
 `perf` · `P1` · `S` · PERF · depends on: —
@@ -141,6 +132,14 @@ ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
       Linux (tar.gz) and attaches them; nothing on ordinary pushes (rule 11)
 - [ ] README download section
 
+### GB-30 · Warped clips play straight from their audio while editing
+`perf` · `P2` · `S` · PERF · depends on: GB-8
+A tempo change renders every warped clip again on the UI thread before anything else happens: with 10 minutes of them
+the window stops for about 2 s at each step of a drag, and opening such a project waits as long.
+- [ ] `repitch` clips and the placeholder of a `stretch` clip are read from the source in `Engine.process()` (interpolated
+      per block, nothing allocated); only finished stretches are kept in memory
+- [ ] a test compares the sound with `warp.render_repitch()`; block time measured (GB-8); `audio.md` updated
+
 ### GB-22 · GitHub Actions: allow only pinned actions
 `security` · `P3` · `XS` · SEC · depends on: —
 - [ ] repo setting: allow only the actions the workflows use (by SHA) and GitHub's own; checked against
@@ -151,6 +150,13 @@ ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
 Removes the manual Partner Center step of `store-release`.
 - [ ] Microsoft Store submission API or `msstore` CLI (pinned) in a release-only job with an environment
       secret (or OIDC); "What's new" from the CHANGELOG
+
+### GB-31 · MIDI import: tempo changes become the tempo lane
+`feature` · `P3` · `XS` · MIDI · depends on: —
+Only the first tempo of a MIDI file is read; a song that slows down or speeds up plays wrong. Export already writes them.
+- [ ] tempo events of an import into an empty project become tempo points (steps stay steps), at most as many as
+      `validate.MAX_POINTS`; a round trip keeps a ramp
+- [ ] test with a file that changes tempo twice
 
 ### GB-29 · Unpacked audio in the local cache folder, not AppData\Roaming
 `chore` · `P2` · `XS` · SEC · depends on: —

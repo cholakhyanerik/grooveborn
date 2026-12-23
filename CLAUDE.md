@@ -20,7 +20,7 @@ src/grooveborn/
   app.py        QApplication bootstrap: settings, language, theme, error log, main window
   core/         pure Python (no Qt, no audio): model (Project, Track, Clip, Device), document (snapshot undo +
                 change scopes), tempo (beats <-> seconds), timeline, devices (ParamSpec: every parameter),
-                project_io (.grooveborn zip), midifile, dawproject, presets
+                validate (what a project file may hold), project_io (.grooveborn zip), midifile, dawproject, presets
   audio/        engine (real-time callback + offline render), instruments, effects, dsp, warp (stretch/repitch),
                 samples (SampleStore, waveform peaks), drumgen, midi_in, plugins/ (VST3 + CLAP hosts in ctypes, scanner)
   ui/           main_window, arrangement, piano_roll, step_seq, mixer, devices, browser, dialogs, transport,
@@ -147,7 +147,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 | Rules file (`.claude/rules/`) | Loads with | What is in it |
 |---|---|---|
 | `audio.md` | `audio/**`, engine and plug-in tests | real-time rules, rebuild vs sync, timing, devices, plug-in threading and security |
-| `core.md` | `core/**`, `test_core.py` | document scopes, tempo map, project file format and migration, untrusted input |
+| `core.md` | `core/**`, `test_core.py`, `test_validate.py` | document scopes, tempo map, project file format and migration, untrusted input |
 | `ui.md` | `ui/**`, `app.py`, `test_ui.py` | painting speed, data flow, design tokens, UX principles |
 | `i18n.md` | `i18n*.py`, `ui/**`, `test_i18n.py`, `store/listing.md` | `tr()`, key prefixes, Armenian/Russian style |
 | `packaging.md` | `packaging/**`, `store/**`, `pyproject.toml`, `uv.lock`, `.python-version`, `__init__.py` | version, uv, lazy imports, builds, MSIX, the Store |

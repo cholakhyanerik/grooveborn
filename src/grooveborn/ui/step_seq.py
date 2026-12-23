@@ -1,5 +1,7 @@
 """Step sequencer (drum grid) for drum tracks — edits the same pattern notes."""
 
+import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget
@@ -8,11 +10,14 @@ from grooveborn.core.devices import DRUM_PADS
 from grooveborn.core.model import INSTRUMENT, MidiClip, Note
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
+from grooveborn.ui.widgets import ElidedLabel
 
 NAME_W = 118
 CELL_W = 28
 CELL_H = 30
 STEP = 0.25
+MAX_STEPS = 500_000  # Qt's widgets end at 16.7 million pixels
+MAX_BARS = 16  # the length box offers
 
 
 class StepGrid(QWidget):
@@ -26,7 +31,7 @@ class StepGrid(QWidget):
 
     def steps(self) -> int:
         t = self.panel.target()
-        return max(1, int(round(t[2].length / STEP))) if t else 16
+        return min(MAX_STEPS, max(1, int(round(t[2].length / STEP)))) if t else 16
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
@@ -50,14 +55,29 @@ class StepGrid(QWidget):
         b = step * STEP
         return next((n for n in pat.notes if n.pitch == pitch and abs(n.start - b) < STEP / 2), None)
 
-    def paintEvent(self, _e) -> None:
+    @staticmethod
+    def _by_cell(pat) -> dict[tuple[int, int], Note]:
+        """(pitch, step) -> the note `_find()` returns for that cell."""
+        cells: dict[tuple[int, int], Note] = {}
+        for n in pat.notes:
+            step = math.floor(n.start / STEP + 0.5)
+            if abs(n.start - step * STEP) < STEP / 2:
+                cells.setdefault((n.pitch, step), n)
+        return cells
+
+    def paintEvent(self, e) -> None:
+        """Only the steps on screen: an imported drum track has thousands."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), QColor(theme.BG))
+        area = e.rect()
+        p.fillRect(area, QColor(theme.BG))
         t = self.panel.target()
         if not t:
             return
         track, _clip, pat = t
+        first = max(0, (area.left() - NAME_W) // CELL_W)
+        last = min(self.steps(), (area.right() - NAME_W) // CELL_W + 1)
+        notes = self._by_cell(pat)
         col = QColor(track.color)
         playing_step = -1
         eng = self.ctx.engine
@@ -77,10 +97,10 @@ class StepGrid(QWidget):
             f.setPointSizeF(8.5)
             p.setFont(f)
             p.drawText(name_rect.adjusted(8, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, tr(key))
-            for s in range(self.steps()):
+            for s in range(first, last):
                 x = NAME_W + s * CELL_W
                 cell = QRectF(x + 2, y + 3, CELL_W - 4, CELL_H - 6)
-                n = self._find(pat, pitch, s)
+                n = notes.get((pitch, s))
                 beat_group = (s // 4) % 2 == 0
                 base = QColor(theme.BG3 if beat_group else theme.BG2)
                 if s == playing_step:
@@ -94,7 +114,7 @@ class StepGrid(QWidget):
                     p.setBrush(base)
                 p.drawRoundedRect(cell, 4, 4)
         p.setPen(QColor(theme.TEXT_DIM))
-        for s in range(0, self.steps(), 16):
+        for s in range(first - first % 16, last, 16):
             x = NAME_W + s * CELL_W
             p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
 
@@ -158,11 +178,10 @@ class StepSeqPanel(QWidget):
     def __init__(self, ctx, parent=None) -> None:
         super().__init__(parent)
         self.ctx = ctx
-        self.title = QLabel()
-        self.title.setTextFormat(Qt.TextFormat.PlainText)  # track and pattern names come from files
+        self.title = ElidedLabel()  # track and pattern names come from files
         self.title.setObjectName("dim")
         self.bars = QSpinBox()
-        self.bars.setRange(1, 16)
+        self.bars.setRange(1, MAX_BARS)
         self.bars.setSuffix(" " + tr("unit.bars"))
         self.bars.valueChanged.connect(self._bars_changed)
         self.new_btn = QPushButton(tr("btn.new_pattern"))
@@ -192,9 +211,14 @@ class StepSeqPanel(QWidget):
         lay.addWidget(top)
         lay.addWidget(self.scroll, 1)
         lay.addWidget(self.empty, 1)
-        ctx.changed.connect(lambda _s: self.refresh())
+        ctx.changed.connect(self._on_changed)
         ctx.selectionChanged.connect(self.refresh)
         ctx.clipOpened.connect(lambda _c: self.refresh())
+        self.refresh()
+
+    def _on_changed(self, scopes) -> None:
+        if "all" in scopes:
+            self.grid._paint_value = None  # another project, or another state of this one: the drag is over
         self.refresh()
 
     def drum_track(self):
@@ -225,8 +249,10 @@ class StepSeqPanel(QWidget):
         if t:
             track, _clip, pat = t
             self.title.setText(f"{track.name}  ·  {pat.name}")
+            bars = max(1, int(round(pat.length / self.ctx.project.beats_per_bar())))
             self.bars.blockSignals(True)
-            self.bars.setValue(max(1, int(round(pat.length / self.ctx.project.beats_per_bar()))))
+            self.bars.setMaximum(max(MAX_BARS, bars))  # an imported pattern can be longer: show it, don't cut it
+            self.bars.setValue(bars)
             self.bars.blockSignals(False)
             self.grid.resize_to_content()
         else:

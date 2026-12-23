@@ -29,9 +29,11 @@ from grooveborn.core.model import (
     Sample,
     Track,
     new_id,
+    one_line,
     safe_color,
 )
 from grooveborn.core.project_io import (
+    file_content,
     local_audio_path,
     plan_unpack,
     read_document,
@@ -39,7 +41,9 @@ from grooveborn.core.project_io import (
     unpack_member,
     unpacked_name,
 )
+from grooveborn.core.tempo import TempoMap
 from grooveborn.core.timeline import clip_notes
+from grooveborn.core.validate import MAX_CLIPS, MAX_POINTS, MAX_TRACKS, InvalidProject, read_project
 
 
 def _db_to_lin(db: float) -> float:
@@ -81,7 +85,7 @@ def export_dawproject(p: Project, path: str, audio_info: dict[str, tuple[float, 
     for t in p.tracks:
         ctype = {INSTRUMENT: "notes", AUDIO: "audio"}.get(t.kind, "audio")
         el = ET.SubElement(structure, "Track", contentType=ctype, loaded="true", id=nid(),
-                           name=t.name, color=t.color)
+                           name=one_line(t.name), color=t.color)
         track_ids[t.id] = el.get("id")
         channel(el, t, "effect" if t.kind == "bus" else "regular")
     m = ET.SubElement(structure, "Track", contentType="audio notes", loaded="true", id=nid(),
@@ -100,13 +104,13 @@ def export_dawproject(p: Project, path: str, audio_info: dict[str, tuple[float, 
             continue
         tl = ET.SubElement(lanes, "Lanes", track=track_ids[t.id], id=nid())
         clips_el = ET.SubElement(tl, "Clips", id=nid())
-        for c in sorted(t.clips, key=lambda c: c.start):
+        for c, end in sorted(zip(t.clips, p.clip_ends(t.clips), strict=True), key=lambda x: x[0].start):
             if isinstance(c, MidiClip):
                 pat = p.patterns.get(c.pattern_id)
                 if not pat:
                     continue
                 ce = ET.SubElement(clips_el, "Clip", time=f"{c.start:.6g}", duration=f"{c.length:.6g}",
-                                   playStart="0", name=pat.name, enable=str(not c.muted).lower())
+                                   playStart="0", name=one_line(pat.name), enable=str(not c.muted).lower())
                 notes_el = ET.SubElement(ce, "Notes", id=nid())
                 for start, length, pitch, vel in clip_notes(c, pat):
                     ET.SubElement(notes_el, "Note", time=f"{start - c.start:.6g}", duration=f"{length:.6g}",
@@ -116,18 +120,18 @@ def export_dawproject(p: Project, path: str, audio_info: dict[str, tuple[float, 
                 if not s:
                     continue
                 dur, sr, chans = audio_info.get(c.sample_id, (c.duration, 48000, 2))
-                length = p.clip_end(c) - c.start
+                length = end - c.start
                 fades = {"fadeTimeUnit": "seconds", "fadeInTime": f"{c.fade_in:.6g}",
                          "fadeOutTime": f"{c.fade_out:.6g}"}
                 if c.warped:  # content follows the tempo: map clip beats -> source seconds
                     ce = ET.SubElement(clips_el, "Clip", time=f"{c.start:.6g}", duration=f"{length:.6g}",
-                                       contentTimeUnit="beats", playStart="0", name=s.name,
+                                       contentTimeUnit="beats", playStart="0", name=one_line(s.name),
                                        enable=str(not c.muted).lower(), **fades)
                     holder = ET.SubElement(ce, "Warps", contentTimeUnit="seconds", timeUnit="beats", id=nid())
                 else:
                     ce = ET.SubElement(clips_el, "Clip", time=f"{c.start:.6g}", duration=f"{length:.6g}",
                                        contentTimeUnit="seconds", playStart=f"{c.source_offset:.6g}",
-                                       name=s.name, enable=str(not c.muted).lower(), **fades)
+                                       name=one_line(s.name), enable=str(not c.muted).lower(), **fades)
                     holder = ce
                 au = ET.SubElement(holder, "Audio", channels=str(chans), duration=f"{dur:.6g}",
                                    sampleRate=str(sr), id=nid())
@@ -138,7 +142,7 @@ def export_dawproject(p: Project, path: str, audio_info: dict[str, tuple[float, 
                 ET.SubElement(au, "File", path=f"audio/{s.id}{Path(s.path).suffix.lower() or '.wav'}")
 
     meta = ET.Element("MetaData")
-    ET.SubElement(meta, "Title").text = p.name
+    ET.SubElement(meta, "Title").text = one_line(p.name)
 
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("project.xml", ET.tostring(root, encoding="utf-8", xml_declaration=True))
@@ -163,17 +167,23 @@ MAX_XML = 256 << 20  # project.xml carries no plug-in states; attributes take ab
 
 def _check_xml(data: bytes) -> None:
     """A fast pass before ElementTree builds anything: no DTD (entities multiply a small file in memory, and
-    DAWproject never uses one) and at most MAX_ELEMENTS elements."""
+    DAWproject never uses one), at most MAX_ELEMENTS elements, and no more tracks and clips than a project may have
+    (each becomes an object with a device or notes)."""
+    room = {"Track": MAX_TRACKS + 1, "Clip": MAX_CLIPS}  # + 1: the master is a Track element too
     count = 0
 
     def no_dtd(*_args) -> None:
-        raise ValueError("project.xml declares a DTD; DAWproject files never do")
+        raise InvalidProject("project.xml", "it declares a DTD; DAWproject files never do")
 
-    def element(*_args) -> None:
+    def element(name: str, _attributes: object) -> None:
         nonlocal count
         count += 1
         if count > MAX_ELEMENTS:
-            raise ValueError(f"project.xml has more than {MAX_ELEMENTS} elements")
+            raise InvalidProject("project.xml", f"more than {MAX_ELEMENTS} elements")
+        if name in room:
+            room[name] -= 1
+            if room[name] < 0:
+                raise InvalidProject("project.xml", f"too many {name} elements")
 
     parser = expat.ParserCreate()
     parser.StartDoctypeDeclHandler = no_dtd
@@ -183,88 +193,97 @@ def _check_xml(data: bytes) -> None:
 
 
 def import_dawproject(path: str, extract_dir: str) -> Project:
-    """Import tracks, tempo, notes and audio clips from a .dawproject file."""
-    p = Project(name=Path(path).stem)
-    with zipfile.ZipFile(path) as z:
-        xml = read_document(z, "project.xml", MAX_XML)
-        _check_xml(xml)
-        root = ET.fromstring(xml)
-        dest = Path(extract_dir)
-        dest.mkdir(parents=True, exist_ok=True)
-        audio = {f.get("path", "") for a in root.iter("Audio") if (f := a.find("File")) is not None}
-        plan = plan_unpack(z, audio & set(z.namelist()), dest)  # only what _import_clip may use (no video)
-        unpacked: dict[str, Path] = {}
-        by_path: dict[str, Sample] = {}  # one sample per file, however many clips play it (as add_sample)
+    """Import tracks, tempo, notes and audio clips from a .dawproject file.
 
-        def unpack(arc: str) -> str | None:
-            """The member `arc` unpacked once, however many clips use it; None if the archive doesn't hold it."""
-            if arc not in plan:
-                return None
-            if arc not in unpacked:
-                unpacked[arc] = dest / unpacked_name(new_id(), arc)
-                unpack_member(z, plan[arc], unpacked[arc])
-            return str(unpacked[arc])
+    Raises InvalidProject if its content isn't valid and ArchiveTooLarge if it would unpack too much; whatever fails,
+    the audio it unpacked is removed again."""
+    unpacked: dict[str, Path] = {}
+    try:
+        with file_content("ZIP"), zipfile.ZipFile(path) as z, file_content("project.xml"):
+            xml = read_document(z, "project.xml", MAX_XML)
+            _check_xml(xml)
+            p = _import_project(z, ET.fromstring(xml), Path(extract_dir), unpacked)
+            p.name = Path(path).stem
+            return read_project(p.to_dict())  # the numbers other DAWs wrote, held to a project's own limits
+    except BaseException:
+        remove_unpacked(unpacked.values())
+        raise
 
-        tempo = root.find("./Transport/Tempo")
-        if tempo is not None:
-            p.bpm = float(tempo.get("value", 120))
-        sig = root.find("./Transport/TimeSignature")
-        if sig is not None:
-            p.numerator = int(sig.get("numerator", 4))
-            p.denominator = int(sig.get("denominator", 4))
 
-        ta = root.find("./Arrangement/TempoAutomation")
-        if ta is not None and ta.get("timeUnit", "beats") == "beats":
-            p.tempo_points = sorted((float(pt.get("time", 0)), float(pt.get("value", p.bpm)))
-                                    for pt in ta.findall("RealPoint"))
-            if p.tempo_points:
-                p.bpm = p.tempo_points[0][1]
+def _import_project(z: zipfile.ZipFile, root: ET.Element, dest: Path, unpacked: dict[str, Path]) -> Project:
+    """The project in `root`; `unpacked` collects the audio files written to `dest`."""
+    p = Project()
+    dest.mkdir(parents=True, exist_ok=True)
+    audio = {f.get("path", "") for a in root.iter("Audio") if (f := a.find("File")) is not None}
+    plan = plan_unpack(z, audio & set(z.namelist()), dest)  # only what _import_clip may use (no video)
+    by_path: dict[str, Sample] = {}  # one sample per file, however many clips play it (as add_sample)
 
-        by_xml_id: dict[str, Track] = {}
-        for el in root.iter("Track"):
-            ch = el.find("Channel")
-            if ch is not None and ch.get("role") == "master":
-                continue
-            ctype = el.get("contentType", "")
-            is_notes = "notes" in ctype and "audio" not in ctype
-            t = Track(new_id(), el.get("name", "Track"), INSTRUMENT if is_notes else AUDIO,
-                      safe_color(el.get("color"), p.next_color()))
-            if is_notes:
-                t.instrument = make_device("synth")
-            if ch is not None:
-                vol, pan, mute = ch.find("Volume"), ch.find("Pan"), ch.find("Mute")
-                if vol is not None:
-                    t.volume_db = max(-60.0, min(6.0, _lin_to_db(float(vol.get("value", 1)))))
-                if pan is not None:
-                    t.pan = float(pan.get("value", 0.5)) * 2 - 1
-                if mute is not None:
-                    t.mute = mute.get("value") == "true"
-            p.tracks.append(t)
-            by_xml_id[el.get("id", "")] = t
+    def unpack(arc: str) -> str | None:
+        """The member `arc` unpacked once, however many clips use it; None if the archive doesn't hold it."""
+        if arc not in plan:
+            return None
+        if arc not in unpacked:
+            unpacked[arc] = dest / unpacked_name(new_id(), arc)
+            unpack_member(z, plan[arc], unpacked[arc])
+        return str(unpacked[arc])
 
-        def walk_clips(lanes_el, track: Track | None) -> None:
-            tid = lanes_el.get("track")
-            if tid in by_xml_id:
-                track = by_xml_id[tid]
-            for child in lanes_el:
-                if child.tag == "Lanes":
-                    walk_clips(child, track)
-                elif child.tag == "Clips" and track is not None:
-                    for clip in child.findall("Clip"):
-                        _import_clip(p, track, clip, unpack, by_path)
+    tempo = root.find("./Transport/Tempo")
+    if tempo is not None:
+        p.bpm = float(tempo.get("value", 120))
+    sig = root.find("./Transport/TimeSignature")
+    if sig is not None:
+        p.numerator = int(sig.get("numerator", 4))
+        p.denominator = int(sig.get("denominator", 4))
 
-        arr = root.find("Arrangement")
-        try:
-            if arr is not None:
-                for lanes in arr.findall("Lanes"):
-                    walk_clips(lanes, None)
-        except BaseException:
-            remove_unpacked(unpacked.values())
-            raise
+    ta = root.find("./Arrangement/TempoAutomation")
+    if ta is not None and ta.get("timeUnit", "beats") == "beats":
+        points = ta.findall("RealPoint")
+        if len(points) > MAX_POINTS:  # before a tempo map is built from them
+            raise InvalidProject("project.xml", f"more than {MAX_POINTS} tempo points")
+        p.tempo_points = sorted((float(pt.get("time", 0)), float(pt.get("value", p.bpm))) for pt in points)
+        if p.tempo_points:
+            p.bpm = p.tempo_points[0][1]
+    tm = p.tempo_map()
+
+    by_xml_id: dict[str, Track] = {}
+    for el in root.iter("Track"):
+        ch = el.find("Channel")
+        if ch is not None and ch.get("role") == "master":
+            continue
+        ctype = el.get("contentType", "")
+        is_notes = "notes" in ctype and "audio" not in ctype
+        t = Track(new_id(), el.get("name", "Track"), INSTRUMENT if is_notes else AUDIO,
+                  safe_color(el.get("color"), p.next_color()))
+        if is_notes:
+            t.instrument = make_device("synth")
+        if ch is not None:
+            vol, pan, mute = ch.find("Volume"), ch.find("Pan"), ch.find("Mute")
+            if vol is not None:
+                t.volume_db = max(-60.0, min(6.0, _lin_to_db(float(vol.get("value", 1)))))
+            if pan is not None:
+                t.pan = float(pan.get("value", 0.5)) * 2 - 1
+            if mute is not None:
+                t.mute = mute.get("value") == "true"
+        p.tracks.append(t)
+        by_xml_id[el.get("id", "")] = t
+
+    def walk_clips(lanes_el, track: Track | None) -> None:
+        tid = lanes_el.get("track")
+        if tid in by_xml_id:
+            track = by_xml_id[tid]
+        for child in lanes_el:
+            if child.tag == "Lanes":
+                walk_clips(child, track)
+            elif child.tag == "Clips" and track is not None:
+                for clip in child.findall("Clip"):
+                    _import_clip(p, tm, track, clip, unpack, by_path)
+
+    for lanes in root.findall("./Arrangement/Lanes"):
+        walk_clips(lanes, None)
     return p
 
 
-def _import_clip(p: Project, t: Track, clip: ET.Element, unpack: Callable[[str], str | None],
+def _import_clip(p: Project, tm: TempoMap, t: Track, clip: ET.Element, unpack: Callable[[str], str | None],
                  by_path: dict[str, Sample]) -> None:
     start = float(clip.get("time", 0))
     duration = float(clip.get("duration", 4))
@@ -293,7 +312,11 @@ def _import_clip(p: Project, t: Track, clip: ET.Element, unpack: Callable[[str],
         if s is None:
             s = by_path[target] = Sample(new_id(), Path(arc).stem, target)
             p.samples[s.id] = s
-        fades = {"fade_in": float(clip.get("fadeInTime", 0)), "fade_out": float(clip.get("fadeOutTime", 0))}
+        fade_in, fade_out = float(clip.get("fadeInTime", 0)), float(clip.get("fadeOutTime", 0))
+        if clip.get("fadeTimeUnit") == "beats":  # Bitwig's files; ours say seconds
+            fade_in = tm.seconds(start + fade_in) - tm.seconds(start)
+            fade_out = tm.seconds(start + duration) - tm.seconds(start + duration - fade_out)
+        fades = {"fade_in": fade_in, "fade_out": fade_out}
         warps = sorted((float(w.get("time", 0)), float(w.get("contentTime", 0))) for w in clip.iter("Warp"))
         if len(warps) >= 2 and warps[-1][0] > warps[0][0] and warps[-1][1] > warps[0][1]:
             (t0, c0), (t1, c1) = warps[0], warps[-1]
@@ -301,6 +324,7 @@ def _import_clip(p: Project, t: Track, clip: ET.Element, unpack: Callable[[str],
             t.clips.append(AudioClip(new_id(), s.id, start, max(0.0, c0 + (play_start - t0) * rate),
                                      duration * rate, warp="stretch", source_bpm=60.0 / rate, **fades))
             return
-        tm = p.tempo_map()
+        if clip.get("contentTimeUnit") == "beats":
+            play_start = tm.seconds(start + play_start) - tm.seconds(start)
         secs = float(tm.seconds(start + duration) - tm.seconds(start))  # clip duration is in beats
         t.clips.append(AudioClip(new_id(), s.id, start, play_start, secs, **fades))

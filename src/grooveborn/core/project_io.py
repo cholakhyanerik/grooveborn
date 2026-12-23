@@ -6,6 +6,7 @@ A project file is a zip archive:
 """
 
 import contextlib
+import errno
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import zipfile
 from pathlib import Path, PureWindowsPath
 
 from grooveborn.core.model import AUDIO_EXTENSIONS, AudioClip, Project
+from grooveborn.core.validate import MAX_SAMPLES, InvalidProject, read_project
 
 # Limits for unpacking a project archive (.grooveborn, .dawproject), a file from anywhere (`core.md`). No single
 # audio file is limited (RF64 WAV and long FLAC pass 4 GB): the total, the ratio and the free space bound what a
@@ -27,7 +29,7 @@ MAX_RATIO = 200  # unpacked / the archive's real size; a zip bomb's zeros reach 
 RATIO_FLOOR = 64 << 20  # less than this can't hurt, whatever its ratio
 DISK_RESERVE = 1 << 30  # free space kept on the cache's drive: as much as is unpacked, up to this
 MAX_DEFLATED = 8 << 30  # deflated members together: padding can buy ratio, never this
-MAX_MEMBERS = 10_000  # audio files one project may unpack
+MAX_MEMBERS = MAX_SAMPLES  # audio files one project may unpack
 METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)  # all that Grooveborn and DAWproject writers use
 
 
@@ -43,6 +45,24 @@ class ArchiveTooLarge(ValueError):
         self.reason, self.size, self.limit, self.drive = reason, size, limit, drive
 
 
+@contextlib.contextmanager
+def file_content(where: str):
+    """Reading a file's content: whatever is wrong with it raises InvalidProject, at `where` (`ZIP`, `project.json`…)
+    if nothing closer is known. What isn't the content's fault passes: a disk error, too little memory."""
+    try:
+        yield
+    except InvalidProject as exc:
+        raise exc if exc.where else exc.inside(where) from None
+    except (ArchiveTooLarge, MemoryError):
+        raise
+    except OSError as exc:
+        if exc.errno == errno.EINVAL:  # an archive whose directory points before its beginning
+            raise InvalidProject(where, str(exc)) from exc
+        raise
+    except Exception as exc:  # zipfile, zlib, json, the XML parser and conversions each raise their own
+        raise InvalidProject(where, f"{type(exc).__name__}: {exc}") from exc
+
+
 def _archive_size(z: zipfile.ZipFile) -> int:
     """The archive's real size on disk: a member's declared packed size is the file's word, never trusted."""
     return os.fstat(z.fp.fileno()).st_size if z.fp is not None else 0
@@ -50,7 +70,7 @@ def _archive_size(z: zipfile.ZipFile) -> int:
 
 def _check_method(info: zipfile.ZipInfo) -> None:
     if info.compress_type not in METHODS:  # bzip2, lzma and zstd pack a bomb 1000 times smaller
-        raise zipfile.BadZipFile(f"{info.filename}: compression method {info.compress_type} is not supported")
+        raise InvalidProject("ZIP", f"compression method {info.compress_type} is not supported")
 
 
 def read_document(z: zipfile.ZipFile, name: str, max_size: int | None = None) -> bytes:
@@ -74,14 +94,14 @@ def check_json_size(data: bytes) -> None:
     size in memory and `[{},{},…]` 25 times, so the byte limits alone don't bound what json.loads needs."""
     values = data.count(b",") + data.count(b"[") + data.count(b"{")
     if values > MAX_VALUES:
-        raise ValueError(f"project.json holds more than {MAX_VALUES} values")
+        raise InvalidProject("project.json", f"more than {MAX_VALUES} values")
 
 
 def plan_unpack(z: zipfile.ZipFile, names: set[str], dest: Path) -> dict[str, zipfile.ZipInfo]:
     """The members `names` to unpack into `dest`, checked before a byte is written: how many, their methods,
     their total against MAX_TOTAL and against the archive's real size, and the free space on `dest`'s drive."""
     if len(names) > MAX_MEMBERS:
-        raise ValueError(f"{len(names)} audio files in one project; Grooveborn opens at most {MAX_MEMBERS}")
+        raise InvalidProject("samples", f"{len(names)} audio files, at most {MAX_MEMBERS}")
     infos = {n: z.getinfo(n) for n in sorted(names)}
     for info in infos.values():
         _check_method(info)
@@ -183,7 +203,8 @@ def save_project(p: Project, path: str | os.PathLike) -> list[str]:
                     missing.append(s.name)
                 samples_out.append({"id": s.id, "name": s.name, "path": arc})
             data["samples"] = samples_out
-            z.writestr("project.json", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+            text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+            z.writestr("project.json", text.encode("utf-8", "replace"))  # half an emoji in a name can't stop a save
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -191,40 +212,32 @@ def save_project(p: Project, path: str | os.PathLike) -> list[str]:
     return missing
 
 
-def _sample_member(s: object, names: set[str]) -> str | None:
-    """The archive member a sample entry names, if the archive holds it. Every version saved a sample's audio
-    inside as samples/<id><suffix>; a path outside comes from a crafted file and the sample becomes missing."""
-    arc = s.get("path") if isinstance(s, dict) else None
-    return arc if isinstance(arc, str) and arc in names else None
-
-
 def load_project(path: str | os.PathLike, cache_root: str | os.PathLike) -> Project:
     """Load a project, unpacking its samples into ``cache_root`` (the caller's new folder, never shared).
 
-    Raises ArchiveTooLarge before unpacking anything if the archive would unpack too much; whatever fails
-    later, what was unpacked is removed again."""
-    path = Path(path)
+    Raises InvalidProject if the content isn't a project this version can open and ArchiveTooLarge if it would unpack
+    too much, both before anything is unpacked. Whatever fails later, what was unpacked is removed again."""
     dest = Path(cache_root)
-    with zipfile.ZipFile(path) as z:
-        raw = read_document(z, "project.json")
-        check_json_size(raw)
-        data = json.loads(raw.decode("utf-8"))
+    with file_content("ZIP"), zipfile.ZipFile(path) as z:
+        with file_content("project.json"):
+            raw = read_document(z, "project.json")
+            check_json_size(raw)
+            p = read_project(json.loads(raw.decode("utf-8")))
         dest.mkdir(parents=True, exist_ok=True)
-        names = set(z.namelist())
-        samples = [s for s in data.get("samples", []) if isinstance(s, dict)]
-        plan = plan_unpack(z, {a for s in samples if (a := _sample_member(s, names))}, dest)
+        # Every version saved a sample's audio inside, as samples/<id><suffix>: a path that names no member comes from
+        # a crafted file (or the audio was missing on save), and the sample is missing.
+        plan = plan_unpack(z, {s.path for s in p.samples.values()} & set(z.namelist()), dest)
         targets: dict[str, Path] = {}  # each member once, however many samples name it
         try:
-            for s in samples:
-                arc = _sample_member(s, names)
-                if arc is None:
-                    s["path"] = ""
+            for s in p.samples.values():
+                if s.path not in plan:
+                    s.path = ""
                     continue
-                if arc not in targets:
-                    targets[arc] = dest / unpacked_name(str(len(targets)), arc)
-                    unpack_member(z, plan[arc], targets[arc])
-                s["path"] = str(targets[arc])
-            return Project.from_dict(data)
+                if s.path not in targets:
+                    targets[s.path] = dest / unpacked_name(str(len(targets)), s.path)
+                    unpack_member(z, plan[s.path], targets[s.path])
+                s.path = str(targets[s.path])
         except BaseException:
             remove_unpacked(targets.values())
             raise
+    return p

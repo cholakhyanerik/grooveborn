@@ -1,6 +1,7 @@
 import base64
 
 import numpy as np
+import pytest
 from mock_plugins import (
     CLAP_PATH,
     CLAP_SYNTH_PATH,
@@ -15,7 +16,7 @@ from grooveborn.audio.plugins.base import PluginInfo, Transport, find_scanned
 from grooveborn.audio.plugins.host import NOT_SCANNED, plugin_device
 from grooveborn.audio.plugins.scan import PluginRegistry
 from grooveborn.audio.samples import SampleStore
-from grooveborn.core.devices import device_spec, format_value
+from grooveborn.core.devices import device_spec, format_value, make_device
 from grooveborn.core.document import Document
 from grooveborn.core.model import INSTRUMENT, Note
 
@@ -201,3 +202,83 @@ def test_registry_scan_in_process(tmp_path, monkeypatch):
     assert reg.plugins()[0].name == "Mock Gain"
     again = PluginRegistry(tmp_path / "plugins.json")
     assert again.plugins()[0].path == str(fake)
+
+
+def test_a_project_cant_send_a_plugin_values_it_doesnt_know():
+    """Parameter ids and values come from the file, and native code may use them unchecked: only parameters the
+    plug-in has are sent, inside their range."""
+    install_clap_mocks()
+    info = clap.describe(CLAP_PATH)[0]  # one parameter: 7, "Gain", 0 to 2
+    d = plugin_device(info)
+    w = host.PluginEffect(SR, d, Transport(), 512, False, None, _scanned(info))
+    w.set_params({"7": 1e300, "99": 0.5, "-1": 0.5, "9" * 5000: 1.0, "x": 1.0})
+    w.set_param("7", float("nan"))
+    assert list(w.pending) == [(7, 2.0)]
+    w.pending.clear()
+    w.set_param("7", -5.0)  # automation
+    w.set_param("99", 1.0)
+    assert list(w.pending) == [(7, 0.0)] and w.mirror == {7: 0.0}
+    w.destroy()
+    w.set_params({"7": 1.0})  # nothing left to send it to
+
+
+def test_a_plugin_that_reports_nan_leaves_the_project_clean(monkeypatch):
+    """The NaN reached a knob, whose painting ended the app, and the project file."""
+    from grooveborn.audio.plugins.base import ParamInfo
+
+    install_clap_mocks()
+    info = clap.describe(CLAP_PATH)[0]
+    nan = float("nan")
+    monkeypatch.setattr(clap.ClapInstance, "params", lambda self: [
+        ParamInfo(1, "Broken", nan, 1.0, 0.5), ParamInfo(2, "Odd", 0.0, 1.0, 0.25), ParamInfo(3, "Fine", 0.0, 1.0, 0.5)])
+    monkeypatch.setattr(clap.ClapInstance, "get_param", lambda self, pid: nan if pid == 2 else 0.75)
+    d = plugin_device(info)
+    w = host.PluginEffect(SR, d, Transport(), 512, False, None, _scanned(info))
+    assert d.params == {"2": 0.25, "3": 0.75} and [p.id for p in device_spec(d).params] == ["2", "3"]
+    w.destroy()
+
+
+@pytest.mark.parametrize("at", ["track", "master"])
+def test_a_rebuild_that_fails_releases_the_plugins_it_loaded(monkeypatch, at):
+    """Every project that ran out of memory while opening left its plug-ins loaded in the background."""
+    install_clap_mocks()
+    synth = clap.describe(CLAP_SYNTH_PATH)[0]
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, name="Synth")
+    t.instrument = plugin_device(synth)
+    if at == "track":
+        doc.add_track(INSTRUMENT, "drums")
+    else:
+        doc.project.master.effects.append(make_device("limiter"))
+    destroyed, real = [], host.PluginDevice.destroy
+
+    def no_memory(*_a) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(host.PluginDevice, "destroy", lambda self: (destroyed.append(self.device_id), real(self)))
+    monkeypatch.setattr(f"grooveborn.audio.engine.create_{'instrument' if at == 'track' else 'effect'}", no_memory)
+    eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng.plugin_lookup = _scanned(synth)
+    with pytest.raises(MemoryError):
+        eng.rebuild(doc.project)
+    assert destroyed == [t.instrument.id] and eng.runtimes == {}
+    eng.shutdown()
+
+
+def test_the_same_project_opened_again_starts_from_its_file():
+    """Its plug-ins kept the state they had before, which was never saved: going back to the file didn't go back."""
+    mocks = install_clap_mocks()
+    synth = clap.describe(CLAP_SYNTH_PATH)[0]
+    doc = Document()
+    t = doc.add_track(INSTRUMENT, name="Synth")
+    t.instrument = plugin_device(synth)
+    t.instrument.data["state"] = base64.b64encode(np.float64(0.5).tobytes()).decode()
+    eng = Engine(SampleStore(SR), SR, 512, realtime=False)
+    eng.plugin_lookup = _scanned(synth)
+    eng.rebuild(doc.project)
+    assert mocks[CLAP_SYNTH_PATH].gain == 0.5
+    mocks[CLAP_SYNTH_PATH].gain = 1.75  # turned in the plug-in's own window
+    eng.forget()
+    eng.rebuild(doc.project)
+    assert mocks[CLAP_SYNTH_PATH].gain == 0.5 and not eng.saved_states
+    eng.shutdown()

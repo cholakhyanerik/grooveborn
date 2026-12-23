@@ -26,7 +26,7 @@ from grooveborn.i18n import tr
 from grooveborn.ui import theme
 from grooveborn.ui.mixer import effect_menu
 from grooveborn.ui.plugins_ui import plugin_error_text
-from grooveborn.ui.widgets import Knob, bind_value, clear_layout, plain_label, plain_tip
+from grooveborn.ui.widgets import ElidedLabel, Knob, bind_value, clear_layout, plain_label, plain_tip
 
 SYNTH_GROUPS = (
     ("grp.osc", ("osc1_wave", "osc2_wave", "osc2_semi", "osc2_fine", "osc_mix")),
@@ -183,10 +183,10 @@ class DevicePanel(QWidget):
             col.addWidget(pad)
             sid = d.data.get(f"pad{i}")
             name = samples[sid].name if sid and sid in samples else tr("label.factory")
-            lab = plain_label(name)
+            lab = ElidedLabel()  # a long sample name is cut, the column's own text never
             lab.setObjectName("dim")
-            lab.setFixedWidth(116)
-            lab.setToolTip(plain_tip(name))
+            lab.setFixedWidth(max(116, lab.fontMetrics().horizontalAdvance(tr("label.factory")) + 4))
+            lab.setText(name)
             col.addWidget(lab)
             btns = QHBoxLayout()
             load = QPushButton(tr("btn.load"))

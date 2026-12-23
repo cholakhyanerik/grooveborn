@@ -6,6 +6,7 @@ embedded editor windows (win32 / cocoa / x11) and latency reporting.
 """
 
 import ctypes as C
+import math
 import sys
 import threading
 import time
@@ -518,7 +519,8 @@ class ClapInstance(PluginInstance):
         pi = clap_param_info()
         for i in range(self._params.count(self.p)):
             if self._params.get_info(self.p, i, C.byref(pi)):
-                steps = int(round(pi.max_value - pi.min_value)) if pi.flags & PARAM_IS_STEPPED else 0
+                span = pi.max_value - pi.min_value
+                steps = int(round(span)) if pi.flags & PARAM_IS_STEPPED and math.isfinite(span) else 0
                 out.append(ParamInfo(int(pi.id), pi.name.decode(errors="replace"), pi.min_value, pi.max_value,
                                      pi.default_value, steps, bool(pi.flags & PARAM_IS_AUTOMATABLE),
                                      bool(pi.flags & (PARAM_IS_HIDDEN | PARAM_IS_READONLY))))

@@ -4,6 +4,77 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.6] - 2026-12-23
+
+### Security
+- A project file is checked before anything in it is used. One wrong value in a shared file could end Grooveborn on
+  the spot, freeze its window or ask for hundreds of gigabytes of memory. Such a file is now refused with a message
+  in your language that names the damaged place, and the project you have open stays as it was. (GB-7)
+- The same message now explains every damaged or crafted `.grooveborn` and `.dawproject` file, instead of Python's own
+  error text. A file saved by a newer Grooveborn says so. (GB-7)
+- Values that are only outside a control's range (volume, pan, a knob, a tempo from an odd import) are brought into it,
+  so projects saved by older versions keep opening. (GB-7)
+- Warped clips can't fill the memory any more: only as much is rendered as the audio file really holds, and all of them
+  share at most half of the computer's memory. Clips that don't fit are silent and named in the status bar; an export
+  that would miss them says so instead of writing a file with gaps. (GB-7)
+- A crafted MIDI file (endless numbers or names, impossible times or signatures) can't freeze the import. (GB-7)
+- A chain of effects that amplifies without end, or an audio file with invalid samples, is silent there instead of
+  sending invalid sound to your speakers. (GB-7)
+- A project can no longer send a plug-in parameters it doesn't have or values outside their range. (GB-7)
+
+### Fixed
+Editing
+- Cutting a MIDI clip and pasting it works: the notes were lost when no other clip used them. (GB-7)
+- Clips copied from several tracks go back to their own tracks; often they all landed on one. In another project they
+  bring their notes and audio along, and new tracks with the same instrument where theirs are missing. (GB-7)
+- Automation of a duplicated track moves the copy's own devices; it did nothing before. Clips that are linked stay linked
+  inside the copy. (GB-7)
+- Clicking into the length box of the piano roll or the step sequencer no longer shortens a long imported pattern. The
+  tempo and signature boxes show a song's real values (5/32 showed as 5/2, 500 BPM as 300). (GB-7)
+- Names of tracks and patterns have at most 256 characters; longer ones are cut when a project opens. (GB-7)
+- A very long name no longer makes the window as wide as itself, and the Armenian "Գործարանային ձայն" on the drum pads is
+  no longer cut off. (GB-7)
+- The top keys of the computer-keyboard piano stop at the highest MIDI note. Notes above it in older projects keep their
+  drum pad, or play an octave lower. (GB-7)
+
+Opening and saving
+- A recording is finished and kept before another project opens or Grooveborn closes; it was lost. (GB-7)
+- Opening the same file again brings its plug-ins back to their saved state. (GB-7)
+- Opening a file while holding a clip with the mouse no longer cuts the engine off from later edits. (GB-7)
+- An import that would make a project too big to open again is taken back. A project that has grown too big is saved
+  beside the last file that opens, never over it. (GB-7)
+- Audio of projects you have closed no longer stays in memory, and no longer makes a good file unreadable in the next
+  one. (GB-7)
+- Saving and DAWproject export work with names that contain control characters or half an emoji, as some file names and
+  MIDI files do. (GB-7)
+
+Sound, import and export
+- Fades and start offsets of audio clips from Bitwig (DAWproject) are right: beats were read as seconds. (GB-7)
+- A MIDI file with an impossible time signature opens in 4/4. (GB-7)
+- Exporting MIDI no longer hangs when a clip starts before the song, or when a tempo point is very far away. (GB-7)
+- An audio clip that starts before its audio is silent until then; it played the end of the file. (GB-7)
+- A clip's waveform ends as quietly as its audio: the last column showed the loudest place in the rest of the
+  file. (GB-7)
+- A plug-in that reports an invalid number for a parameter can't end Grooveborn any more. (GB-7)
+
+Speed
+- The step sequencer stays smooth with long patterns: a repaint of an imported 120-bar drum track took 551 ms and now
+  takes 3 ms. (GB-7)
+- Big songs scroll and zoom faster: the slowest repaint with 20,000 clips went from 445 to 50 ms. Long tempo and
+  automation lanes draw only what is on screen. (GB-7)
+- Editing a song with more than 48 warped clips no longer renders all of them again: 60 clips took 289 ms an edit and now
+  take 3 ms. (GB-7)
+- Songs with many notes: the piano roll takes 10 ms for a repaint with 20,000 notes (76 before) and follows the mouse at
+  once. The undo history of a song with 100,000 notes takes 17 MB; it took that for every single step. (GB-7)
+- Selecting one of 100 tracks takes 2 ms instead of 77. (GB-7)
+- Closing Grooveborn while long clips are being stretched ends it at once. Stretching needs no second copy of a clip in
+  memory. (GB-7)
+
+### Developer
+- `core/validate.py` says in one place what a project file may contain. `tests/test_validate.py` puts 21 hostile values in
+  every place of a project that has one of everything (about 6,300 files), and what opens must play, save and open
+  again. (GB-7)
+
 ## [0.1.5] - 2026-12-20
 
 ### Security
@@ -149,6 +220,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.6]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.2...v0.1.3

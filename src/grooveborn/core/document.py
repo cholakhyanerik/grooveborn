@@ -35,6 +35,33 @@ from grooveborn.core.model import (
 
 Listener = Callable[[set[str]], None]
 MAX_UNDO = 300
+MAX_HISTORY_NOTES = 3_000_000  # that the undo steps may hold, about 200 bytes each: older steps go when it is more
+
+
+def _share(state: dict, like: dict) -> dict:
+    """`state` with every track and pattern that is the same in `like` replaced by that one: an edit changes one of
+    them, and without this each step of the history would hold its own copy of every note."""
+    for key in ("tracks", "patterns"):
+        known = {x["id"]: x for x in like[key]}
+        state[key] = [known[x["id"]] if known.get(x["id"]) == x else x for x in state[key]]
+    return state
+
+
+def _remember(steps: list[tuple[str, dict]], label: str, state: dict) -> None:
+    """Add a step to the undo history, and let go of the oldest ones if it holds too much."""
+    steps.append((label, _share(state, steps[-1][1]) if steps else state))
+    del steps[:-MAX_UNDO]
+    if len(steps) * sum(len(p["notes"]) for p in state["patterns"]) <= MAX_HISTORY_NOTES:
+        return
+    held, counted = 0, set()
+    for i in range(len(steps) - 1, -1, -1):  # from the newest, which always stays
+        for p in steps[i][1]["patterns"]:
+            if id(p) not in counted:  # shared ones exist once
+                counted.add(id(p))
+                held += len(p["notes"])
+        if held > MAX_HISTORY_NOTES and i < len(steps) - 1:
+            del steps[:i + 1]
+            return
 
 
 class Document:
@@ -42,6 +69,7 @@ class Document:
         self.project = project or Project()
         self.path: str | None = None
         self.dirty = False
+        self.serial = 0  # which project this is: counts `reset()`, stays the same through undo and redo
         self._listeners: list[Listener] = []
         self._undo: list[tuple[str, dict]] = []
         self._redo: list[tuple[str, dict]] = []
@@ -74,8 +102,7 @@ class Document:
             return
         before, self._tx_before = self._tx_before, None
         if before is not None and before != self.project.to_dict():
-            self._undo.append((self._tx_label, before))
-            del self._undo[:-MAX_UNDO]
+            _remember(self._undo, self._tx_label, before)
             self._redo.clear()
             self.dirty = True
         self.notify(*(self._tx_scopes or {"all"}))
@@ -120,7 +147,8 @@ class Document:
         if not self._undo or self._tx_depth:
             return None
         label, state = self._undo.pop()
-        self._redo.append((label, self.project.to_dict()))
+        now = _share(self.project.to_dict(), state)
+        self._redo.append((label, now))  # never cut short: its first step is the newest work, not the oldest
         self.project = Project.from_dict(state)
         self.dirty = True
         self.notify("all")
@@ -130,18 +158,27 @@ class Document:
         if not self._redo or self._tx_depth:
             return None
         label, state = self._redo.pop()
-        self._undo.append((label, self.project.to_dict()))
+        _remember(self._undo, label, _share(self.project.to_dict(), state))
         self.project = Project.from_dict(state)
         self.dirty = True
         self.notify("all")
         return label
 
     def reset(self, project: Project, path: str | None = None) -> None:
-        self.project, self.path = project, path
-        self._undo.clear()
-        self._redo.clear()
-        self.dirty = False
-        self.notify("all")
+        """Replace the project. If a listener can't take the new one (the engine runs out of memory, say), the
+        project that was open comes back with its undo history, and the error goes to the caller."""
+        self._tx_depth, self._tx_before = 0, None  # an edit still going on (a held mouse button) belongs to the old one
+        before = self.project, self.path, self._undo, self._redo, self.dirty
+        self.project, self.path, self._undo, self._redo, self.dirty = project, path, [], [], False
+        try:
+            self.notify("all")
+        except Exception as exc:
+            if isinstance(exc, MemoryError):
+                exc.__traceback__ = None  # its frames still hold what filled the memory, and the old project needs some
+            self.project, self.path, self._undo, self._redo, self.dirty = before
+            self.notify("all")
+            raise
+        self.serial += 1
 
     # ---- track operations ----------------------------------------------------
     def _unique_name(self, base: str) -> str:
@@ -190,17 +227,26 @@ class Document:
         with self.edit("Duplicate track", "structure", "content"):
             t = Track.from_dict(copy.deepcopy(src.to_dict()))
             t.id, t.name = new_id(), self._unique_name(src.name)
+            new_ids: dict[str, str] = {}
             for d in ([t.instrument] if t.instrument else []) + t.effects:
-                d.id = new_id()
+                old_id, d.id = d.id, new_id()
+                new_ids[old_id] = d.id
             for lane in t.automation:
                 lane.id = new_id()
+                if lane.target.startswith("dev:"):  # the copy's automation moves the copy's own devices
+                    _, device_id, pid = lane.target.split(":", 2)
+                    lane.target = f"dev:{new_ids.get(device_id, device_id)}:{pid}"
+            copies: dict[str, str] = {}  # clips that are linked stay linked, to each other but not to the original's
             for c in t.clips:
                 c.id = new_id()
-                if isinstance(c, MidiClip):  # independent copy of the pattern
-                    old = p.patterns[c.pattern_id]
-                    pat = Pattern(new_id(), old.name, old.length, [Note(n.pitch, n.start, n.length, n.velocity) for n in old.notes])
-                    p.patterns[pat.id] = pat
-                    c.pattern_id = pat.id
+                if isinstance(c, MidiClip):
+                    if c.pattern_id not in copies:
+                        old = p.patterns[c.pattern_id]
+                        notes = [Note(n.pitch, n.start, n.length, n.velocity) for n in old.notes]
+                        pat = Pattern(new_id(), old.name, old.length, notes)
+                        p.patterns[pat.id] = pat
+                        copies[c.pattern_id] = pat.id
+                    c.pattern_id = copies[c.pattern_id]
             p.tracks.insert(p.tracks.index(src) + 1, t)
         return t
 

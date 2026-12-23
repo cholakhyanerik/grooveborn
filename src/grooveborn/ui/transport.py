@@ -14,11 +14,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from grooveborn.core.tempo import MAX_BPM
 from grooveborn.core.timeline import format_position, format_time
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
 from grooveborn.ui.context import SNAP_LABELS, SNAP_VALUES
 from grooveborn.ui.widgets import LevelMeter, icon
+
+TEMPOS, NUMERATORS = (20.0, 300.0), (1, 16)  # what the boxes offer
 
 
 class TransportBar(QToolBar):
@@ -38,7 +41,7 @@ class TransportBar(QToolBar):
             self.addAction(actions[key])
         self.addSeparator()
         self.bpm = QDoubleSpinBox()
-        self.bpm.setRange(20.0, 300.0)
+        self.bpm.setRange(*TEMPOS)
         self.bpm.setDecimals(2)
         self.bpm.setSuffix(" BPM")
         self.bpm.setKeyboardTracking(False)
@@ -46,7 +49,7 @@ class TransportBar(QToolBar):
         self.bpm.valueChanged.connect(self._set_bpm)
         self.addWidget(self.bpm)
         self.num = QSpinBox()
-        self.num.setRange(1, 16)
+        self.num.setRange(*NUMERATORS)
         self.num.setToolTip(tr("tip.signature"))
         self.den = QComboBox()
         for d in (2, 4, 8, 16):
@@ -119,13 +122,18 @@ class TransportBar(QToolBar):
                                   else QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         self.bpm.setToolTip(tr("tip.tempo_automated") if automated else tr("tip.tempo"))
         bpm = self.ctx.engine.tempo_now() if automated else p.bpm
-        for w, v in ((self.bpm, bpm), (self.num, p.numerator)):
-            if not w.hasFocus():
-                w.blockSignals(True)
-                w.setValue(v)
-                w.blockSignals(False)
+        # An imported song may be outside what the boxes offer: they widen, and never show (or set) another value.
+        for box, v, lo, hi in ((self.bpm, bpm, TEMPOS[0], MAX_BPM if automated else TEMPOS[1]),
+                               (self.num, p.numerator, *NUMERATORS)):
+            if "all" in scopes or not box.hasFocus():  # another project's tempo shows even while this one is typed
+                box.blockSignals(True)
+                box.setRange(min(lo, v), max(hi, v))
+                box.setValue(v)
+                box.blockSignals(False)
         self.den.blockSignals(True)
-        self.den.setCurrentIndex(max(0, self.den.findData(p.denominator)))
+        if self.den.findData(p.denominator) < 0:
+            self.den.addItem(str(p.denominator), p.denominator)
+        self.den.setCurrentIndex(self.den.findData(p.denominator))
         self.den.blockSignals(False)
 
     def _set_bpm(self, v: float) -> None:

@@ -120,20 +120,23 @@ def test_track_ops_and_play(window):
 def test_export_worker_writes_mix_and_stems(window, tmp_path):
     import soundfile as sf
 
+    from grooveborn.core.model import Project
     from grooveborn.ui.dialogs import EXPORT_FORMATS, RenderWorker
 
     w, _app = window
+    project = Project.from_dict(w.doc.project.to_dict())
+    project.loop_start, project.loop_end = 0.0, 8.0  # two bars of the demo: enough to hear every track
     results = []
     opts = {"format": EXPORT_FORMATS[1], "sr": 44100, "range": "loop", "tail": 0.5, "normalize": True,
             "stems": False, "path": str(tmp_path / "mix.wav")}
-    wk = RenderWorker(w.doc.project, opts)
+    wk = RenderWorker(project, opts)
     wk.done.connect(lambda err, files: results.append((err, files)))
     wk.run()
     assert results[-1][0] == ""
     info = sf.info(str(tmp_path / "mix.wav"))
-    assert info.samplerate == 44100 and info.channels == 2 and info.duration > 10
+    assert info.samplerate == 44100 and info.channels == 2 and abs(info.duration - (8 * 60 / 122 + 0.5)) < 0.001
     opts.update(stems=True, path=str(tmp_path / "song.flac"), format=EXPORT_FORMATS[3])
-    wk = RenderWorker(w.doc.project, opts)
+    wk = RenderWorker(project, opts)
     wk.done.connect(lambda err, files: results.append((err, files)))
     wk.run()
     err, files = results[-1]
@@ -318,6 +321,27 @@ def test_velocity_heading_fits_its_column(window, lang):
         i18n.set_language("en")
 
 
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_factory_sound_fits_its_column(window, lang):
+    """The Armenian text was cut in the middle of a word on every drum pad."""
+    from grooveborn import i18n
+    from grooveborn.ui.widgets import ElidedLabel
+
+    w, app = window
+    drums = next(t for t in w.doc.project.tracks if t.instrument and t.instrument.kind == "drums")
+    i18n.set_language(lang)
+    try:
+        w.ctx.select_track(drums.id)
+        w.devices.rebuild()
+        app.processEvents()
+        labels = [x for x in w.devices.findChildren(ElidedLabel) if x.isVisibleTo(w.devices)]
+        assert len(labels) >= 8 and {x.text() for x in labels[-8:]} == {i18n.tr("label.factory")}
+        assert all(x.fontMetrics().horizontalAdvance(x.text()) <= x.width() for x in labels)
+    finally:
+        i18n.set_language("en")
+        w.devices.rebuild()
+
+
 def test_header_name_and_type_never_overlap(window):
     """A long track name ran under the type label, and a plug-in's long name (the type) ran over the track name."""
     from PySide6.QtGui import QFont, QFontMetrics
@@ -366,7 +390,7 @@ def test_rebuilding_a_panel_keeps_the_focus_out_of_the_tempo_box(window, panel):
     view = getattr(w, panel)
     w.tabs.setCurrentWidget(view)
     app.processEvents()
-    button = next(b for b in view.findChildren(QPushButton) if b.isVisible())
+    button = next(b for b in view.findChildren(QPushButton) if b.isVisible() and b.isEnabled())
     button.setFocus()
     app.processEvents()
     assert app.focusWidget() is button
@@ -389,6 +413,23 @@ def test_mixer_rebuild_leaves_no_old_strips_behind(window):
     strips = w.mixer.findChildren(Strip)
     assert len(strips) == len(w.mixer.strips)
     assert all(s.isVisible() for s in strips)
+
+
+def test_selecting_a_track_lights_only_its_strip(window, monkeypatch):
+    """Every strip was styled again with each click: 0.4 s in a song with 100 tracks."""
+    from grooveborn.ui import theme
+    from grooveborn.ui.mixer import Strip
+
+    w, _app = window
+    w.mixer.rebuild()
+    styled, real = [], Strip.light
+    monkeypatch.setattr(Strip, "light", lambda self, on: styled.append(self.track.id) or real(self, on))
+    a, b = w.doc.project.tracks[0].id, w.doc.project.tracks[1].id
+    w.ctx.select_track(a)
+    styled.clear()
+    w.ctx.select_track(b)
+    assert sorted(styled) == sorted([a, b])
+    assert [tid for tid, s in w.mixer.strips.items() if theme.BG3 in s.styleSheet()] == [b]
 
 
 def test_opening_a_too_big_archive_says_why(window, tmp_path, monkeypatch):
@@ -618,3 +659,766 @@ def test_names_from_a_file_are_never_read_as_html(window, tmp_path):
     assert labels  # the names are on screen…
     assert all(x.textFormat() == Qt.TextFormat.PlainText for x in labels), [x.text() for x in labels]
     assert not [x.toolTip() for x in widgets if "<img" in x.toolTip()]  # …and tooltips show them escaped
+
+
+# ---- hostile projects in the window (rule 9) ----------------------------------------------------------------------
+
+@pytest.fixture
+def shown(monkeypatch):
+    """Texts of the message boxes the window would open."""
+    texts: list[str] = []
+    monkeypatch.setattr("grooveborn.ui.main_window.show_message", lambda _parent, _icon, text: texts.append(text))
+    return texts
+
+
+@pytest.fixture
+def other_project(window):
+    """The window for a test that opens projects of its own; the one that was open comes back afterwards."""
+    w, app = window
+    before, path = w.doc.project, w.doc.path
+    yield w
+    w.doc.reset(before, path)
+    w._after_load()
+    app.processEvents()
+
+
+@pytest.fixture
+def slot_errors(monkeypatch):
+    """Exceptions raised in slots and paint events: Qt doesn't pass them to the caller, and some end the app."""
+    errors: list = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errors.append(a))
+    yield errors
+    assert not errors, errors
+
+
+def _write_project(path, **changes):
+    import json
+    import zipfile
+
+    from grooveborn.core.document import Document
+    from grooveborn.core.presets import new_project_template
+
+    doc = Document()
+    new_project_template(doc)
+    data = {**doc.project.to_dict(), **changes}
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("project.json", json.dumps(data))
+        z.writestr("samples/a.wav", b"not audio")
+    return str(path)
+
+
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_invalid_files_are_explained_in_every_language(window, lang):
+    """They showed Python's own words ("'int' object has no attribute 'get'"); now only the place is technical."""
+    from grooveborn import i18n
+    from grooveborn.core.validate import InvalidProject, NewerProject
+    from grooveborn.ui.main_window import open_error_text
+
+    i18n.set_language(lang)
+    try:
+        bad = InvalidProject("tracks[1].kind", "unknown: 'foo'")
+        ours, theirs = open_error_text(bad), open_error_text(bad, "DAWproject")
+        assert "tracks[1].kind" in ours and "foo" not in ours and "Grooveborn" in ours
+        assert "DAWproject" in theirs and "Grooveborn" not in theirs
+        texts = {ours, open_error_text(NewerProject("version", "2")), open_error_text(MemoryError())}
+        assert len(texts) == 3 and not [t for t in texts if t.startswith("msg.")]
+    finally:
+        i18n.set_language("en")
+
+
+@pytest.mark.parametrize("changes", [{"tracks": 5}, {"bpm": 0}, {"tracks": [{"id": "t", "kind": "video"}]}, {"version": 2}])
+def test_a_refused_project_leaves_the_open_one_alone(window, tmp_path, shown, changes):
+    w, _app = window
+    before, path, dirs = w.doc.project, w.doc.path, list(w._temp_dirs)
+    assert not w.load(_write_project(tmp_path / "bad.grooveborn", **changes))
+    assert len(shown) == 1 and w.doc.project is before and w.doc.path == path and w._temp_dirs == dirs
+
+
+def test_a_project_too_big_for_memory_leaves_the_open_one_alone(window, tmp_path, shown, monkeypatch):
+    """The window switched to the new project first: when the engine then failed, neither project was usable."""
+    from grooveborn.i18n import tr
+
+    w, _app = window
+    before, path, dirs = w.doc.project, w.doc.path, list(w._temp_dirs)
+    real = w.engine.rebuild
+
+    def rebuild(p) -> None:
+        if p is not before:
+            raise MemoryError
+        real(p)
+
+    monkeypatch.setattr(w.engine, "rebuild", rebuild)
+    folders, temp_dir = [], w._temp_dir
+    monkeypatch.setattr(w, "_temp_dir", lambda kind: folders.append(temp_dir(kind)) or folders[-1])
+    samples = [{"id": "a", "name": "a", "path": "samples/a.wav"}]
+    assert not w.load(_write_project(tmp_path / "big.grooveborn", samples=samples))
+    assert shown == [tr("msg.no_memory")] and w.doc.project is before and w.doc.path == path
+    assert w._temp_dirs == dirs and len(folders) == 1 and not folders[0].exists()  # nor its unpacked audio
+
+
+def test_a_project_at_the_limits_paints_everywhere(window, tmp_path, slot_errors):
+    """Bars, repeats and points outside the view cost nothing, and no coordinate leaves Qt's 32 bits."""
+    from grooveborn.core.validate import MAX_BEATS, MAX_POINTS
+
+    w, app = window
+    before = w.doc.project
+    far = float(MAX_BEATS)
+    points = [[i * 9.0, (i % 60) - 54.0] for i in range(MAX_POINTS // 4)]
+    path = _write_project(
+        tmp_path / "limits.grooveborn", numerator=1, denominator=64, loop=[True, 0.0, far],
+        tempo=[[i * 9.0, 20.0 + i % 380] for i in range(MAX_POINTS // 4)],
+        patterns=[{"id": "p", "name": "P", "length": far, "notes": [[36, 0.0, 1.0, 1.0], [38, far - 1, 1.0, 1.0]]},
+                  {"id": "q", "name": "Q", "length": 0.0625, "notes": [[60, 0.0, 0.01, 1.0]]}],
+        tracks=[{"id": "t1", "name": "Drums", "kind": "instrument", "instrument": {"id": "d1", "kind": "drums"},
+                 "clips": [{"kind": "midi", "id": "c1", "pattern_id": "p", "start": 0.0, "length": far}],
+                 "automation": [{"id": "l1", "target": "volume", "points": points}]},
+                {"id": "t2", "name": "Loop", "kind": "instrument", "instrument": {"id": "d2", "kind": "synth"},
+                 "clips": [{"kind": "midi", "id": "c2", "pattern_id": "q", "start": -5.0, "length": 20_000.0}]}])
+    try:
+        assert w.load(path)
+        w._after_load()
+        for clip in ("c1", "c2"):
+            w.ctx.open_for_edit(clip)
+            for i in range(w.tabs.count()):
+                w.tabs.setCurrentIndex(i)
+                app.processEvents()
+        for factor in (1e9, 1e-9):  # to the deepest and the widest zoom
+            w.arrangement.zoom(factor)
+            for beat in (0.0, far - 2):
+                w.arrangement.ensure_visible(beat)
+                w.arrangement.viewport().repaint()
+        w._tick()
+    finally:
+        w.doc.reset(before)
+        w._after_load()
+        app.processEvents()
+
+
+@pytest.mark.parametrize("bpm", [1.0, 20.0, 390.0, 480.0, 510.0, 10_000.0])
+def test_any_tempo_paints_in_the_tempo_lane(other_project, slot_errors, bpm):
+    """A song at exactly 510 BPM (a MIDI file can bring it) ended the program when the tempo lane was shown."""
+    w = other_project
+    w.doc.reset(type(w.doc.project)(bpm=bpm))
+    w.arrangement.set_tempo_visible(True)
+    try:
+        w.arrangement.grab()
+    finally:
+        w.arrangement.set_tempo_visible(False)
+
+
+@pytest.mark.parametrize("value", [-1e300, 0, 1, 1e300])
+def test_a_project_of_extremes_paints_everywhere(other_project, window, slot_errors, value):
+    """Every number of the file at its lowest or highest accepted value at once, except the ones that are refused."""
+    import json
+
+    from test_validate import few_knobs, full_project, holder, places, saved
+
+    from grooveborn.core.validate import InvalidProject, read_project
+
+    w, app = other_project, window[1]
+    text = saved(few_knobs(full_project()))
+    data = json.loads(text)
+    for path in places(json.loads(text)):
+        place = holder(data, path)
+        old = place[path[-1]]
+        if type(old) in (int, float) and path[0] != "version":
+            place[path[-1]] = value
+            try:
+                read_project(json.loads(json.dumps(data)))
+            except InvalidProject:
+                place[path[-1]] = old
+    assert data != json.loads(text)
+    w.doc.reset(read_project(data))
+    w._after_load()
+    w.arrangement.set_tempo_visible(True)
+    for t in w.doc.project.tracks:
+        w.ctx.select_track(t.id)
+        for c in t.clips[:1]:
+            w.ctx.open_for_edit(c.id)
+        for i in range(w.tabs.count()):
+            w.tabs.setCurrentIndex(i)
+            app.processEvents()
+        w.grab()
+    w._tick()
+    w.arrangement.set_tempo_visible(False)
+
+
+def test_the_quick_look_at_clips_misses_none(window):
+    """Painting and the mouse skip clips by a cheap guess of their end: it may only err on the safe side."""
+    import random
+
+    from grooveborn.core.model import AUDIO, AudioClip, MidiClip, Track
+    from grooveborn.ui.arrangement import HEADER_W, Row
+
+    w, _app = window
+    arr, proj, r = w.arrangement, w.doc.project, random.Random(5)
+    tempo, zoom = proj.tempo_points, arr.ppb
+    clips = [r.choice([
+        MidiClip("m", "p", r.uniform(-9, 300), r.choice([0.0, r.uniform(0, 60)])),
+        AudioClip("a", "s", r.uniform(-9, 300), 0.0, r.choice([0.0, r.uniform(0, 40)])),
+        AudioClip("w", "s", r.uniform(-9, 300), 0.0, r.uniform(0, 9), warp="repitch", source_bpm=r.uniform(20, 900)),
+    ]) for _ in range(400)]
+    row = Row(Track("t", "T", AUDIO, clips=clips), 0, 62)
+    try:
+        for proj.tempo_points in ([], [(0.0, 60.0), (50.0, 400.0), (120.0, 20.0)]):
+            tm = proj.tempo_map()
+            for arr.ppb in (1.5, 22.0, 400.0):
+                for _ in range(40):
+                    x0 = r.uniform(HEADER_W, 3000.0)
+                    x1 = x0 + r.choice([0.0, 900.0])
+                    near = {id(c) for c in arr._reaching(row, x0, x1, tm)}
+                    rects = [(c, arr.clip_rect(row, c)) for c in clips]
+                    assert not [c for c, q in rects if q.right() >= x0 and q.left() <= x1 and id(c) not in near]
+    finally:
+        proj.tempo_points, arr.ppb = tempo, zoom
+
+
+def test_a_pile_of_clips_paints_only_its_top(window, slot_errors, monkeypatch):
+    """Thousands of clips on one spot took seconds a repaint; clips side by side are all painted, however many."""
+    from grooveborn.core.model import INSTRUMENT, MidiClip, Pattern
+    from grooveborn.ui.arrangement import MAX_LAYERS
+
+    w, app = window
+    arr, painted = w.arrangement, []
+    real = arr._paint_clip
+    t = w.doc.add_track(INSTRUMENT, "synth", "Pile")
+    monkeypatch.setattr(arr, "_paint_clip", lambda p, r, c, *rest: (painted.append(c.id), real(p, r, c, *rest)))
+    try:
+        w.doc.project.patterns["pile"] = Pattern("pile", "P", 4.0)
+        for clips, most in (([MidiClip(f"c{i}", "pile", 0.0, 1e5) for i in range(3000)], MAX_LAYERS + 1),
+                            ([MidiClip(f"c{i}", "pile", i * 0.5, 0.5) for i in range(1000)], 1000)):
+            t.clips = clips
+            w.ctx.live_update("content")
+            arr.zoom(1e-9)
+            arr.ensure_visible(0.0)
+            app.processEvents()
+            arr.verticalScrollBar().setValue(arr.verticalScrollBar().maximum())
+            painted.clear()
+            arr.grab()
+            shown = [i for i in painted if i in {c.id for c in clips}]
+            assert shown[-1] == clips[-1].id and len(shown) == len(set(shown)) and len(shown) <= most
+            assert most < 1000 or len(shown) == 1000
+    finally:
+        w.doc.remove_track(t.id)
+
+
+def test_the_piano_roll_looks_only_at_notes_in_view(other_project, window, slot_errors, monkeypatch):
+    """Every repaint and every mouse move measured all notes of the pattern: seconds for a big MIDI file."""
+    from PySide6.QtCore import QPointF, QRectF
+
+    from grooveborn.core.model import INSTRUMENT, Note, Project
+    from grooveborn.ui.piano_roll import KEYS_W, RULER_H, VEL_H
+
+    w, app = other_project, window[1]
+    w.doc.reset(Project())
+    t = w.doc.add_track(INSTRUMENT, "synth")
+    notes = [Note(i % 128, i / 50, 0.01 if i % 3 else 2.0, 0.5) for i in range(20_000)]
+    w.ctx.open_for_edit(w.doc.add_midi_clip(t.id, 0.0, 400.0, notes).id)
+    w.tabs.setCurrentWidget(w.piano)
+    app.processEvents()
+    view, measured = w.piano.view, []
+    real = view.note_rect
+    view.horizontalScrollBar().setValue(int(200 * view.ppb))
+    app.processEvents()
+    size = view.viewport().size()
+    grid = QRectF(KEYS_W, RULER_H, size.width() - KEYS_W, size.height() - RULER_H - VEL_H)
+    seen = {id(n) for n in notes if real(n).intersects(grid)}
+    monkeypatch.setattr(view, "note_rect", lambda n: measured.append(id(n)) or real(n))
+    view.grab()
+    assert seen and seen <= set(measured) and len(measured) < 3000
+    spots = [real(n).center() for n in notes[10_000:10_300]] + [QPointF(300.5, y) for y in range(30, 200, 7)]
+    measured.clear()
+    found = [view.hit(p) for p in spots]
+    assert len(measured) < 5 * len(spots)
+    slow = [next((n for n in reversed(notes) if real(n).contains(p)), None) for p in spots[::15]]
+    assert [f[0] if f else None for f in found[::15]] == slow
+
+
+def test_long_names_take_neither_the_window_nor_the_time(other_project, window, tmp_path):
+    """A name of 32,767 letters made the window that wide, and every clip of a repaint measured it again."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFontMetrics
+
+    from grooveborn.ui.widgets import elided
+
+    w, app = other_project, window[1]
+    long = "mm mm" * 9000
+    width = w.minimumSizeHint().width()
+    path = _write_project(
+        tmp_path / "long.grooveborn", patterns=[{"id": "p", "name": long, "length": 4.0, "notes": [[36, 0, 1, 1]]}],
+        tracks=[{"id": "t", "name": long, "kind": "instrument", "instrument": {"id": "d", "kind": "drums"},
+                 "clips": [{"kind": "midi", "id": "c", "pattern_id": "p", "start": 0, "length": 4}]}])
+    assert w.load(path)
+    w._after_load()
+    w.ctx.open_for_edit("c")
+    for i in range(w.tabs.count()):
+        w.tabs.setCurrentIndex(i)
+        app.processEvents()
+        assert w.minimumSizeHint().width() <= width + 1
+    assert w.piano.title.text().endswith("…") and "mm mm" in w.piano.title.toolTip()
+
+    class Measured(QFontMetrics):
+        longest = 0
+
+        def elidedText(self, text, *rest):
+            Measured.longest = max(Measured.longest, len(text))
+            return super().elidedText(text, *rest)
+
+    fm = Measured(app.font())
+    assert elided(fm, long, 100).endswith("…") and Measured.longest < 80
+    for text in ("", "a", "Lead", "iiiiiiiiiiiiiiii", "ՏԱՐԲԵՐԱԿ", "Очень длинное название дорожки"):
+        for room in (0, 13, 40, 77, 300):
+            assert elided(fm, text, room) == QFontMetrics(app.font()).elidedText(text, Qt.TextElideMode.ElideRight, room)
+
+
+def test_a_waveform_ends_with_its_clip(other_project, window, slot_errors, monkeypatch):
+    """Its last column showed the loudest place in all of the file after the clip, and took as long to find it."""
+    import numpy as np
+
+    from grooveborn.core.model import AUDIO, AudioClip, Project, Sample
+    from grooveborn.ui import arrangement
+
+    w = other_project
+    w.doc.reset(Project())
+    t = w.doc.add_track(AUDIO)
+    w.doc.project.samples["s"] = Sample("s", "take", "take.wav")
+    audio = np.full((48000 * 4, 2), 0.1, np.float32)
+    audio[48000 * 3:] = 1.0  # loud, a second after the clip's end
+    w.ctx.store.put("take.wav", audio)
+    t.clips = [AudioClip("a", "s", 0.0, 0.0, 2.0)]
+    monkeypatch.setattr(w.arrangement, "ppb", 22.0)
+    w.ctx.live_update("content")
+    w.arrangement.horizontalScrollBar().setValue(0)
+    shapes = []
+    real = arrangement.QPolygonF
+    monkeypatch.setattr(arrangement, "QPolygonF", lambda points: shapes.append(points) or real(points))
+    w.arrangement.grab()
+    wave = max(shapes, key=len)
+    ys = [p.y() for p in wave]
+    assert len(wave) > 20 and max(ys) - min(ys) < 10  # a tenth of the height all along
+
+
+def test_a_clip_beside_a_pile_is_still_painted(window):
+    """One budget for the whole row made an intro clip vanish once ten takes lay on each other further right."""
+    from PySide6.QtCore import QRectF
+
+    from grooveborn.ui.arrangement import HEADER_W, MAX_LAYERS
+
+    arr = window[0].arrangement
+    intro, takes = ("intro", QRectF(HEADER_W, 0, 50, 58)), [(f"take {i}", QRectF(400, 0, 800, 58)) for i in range(12)]
+    shown = [c for c, _ in arr._on_top([intro, *takes], 1200)]
+    assert shown == ["intro", *(f"take {i}" for i in range(12 - MAX_LAYERS, 12))]
+    for left in (-500.0, 0.0, 1199.5, 1200.0, 1201.0, 5000.0):  # partly or fully beside the view: never an error
+        arr._on_top([(i, QRectF(left, 0, 3, 58)) for i in range(20)], 1200)
+
+
+def test_long_patterns_paint_only_the_steps_on_screen(window, slot_errors, monkeypatch):
+    """An imported drum track has thousands of steps; painting them all took half a second, 30 times a second."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QPainter
+
+    from grooveborn.core.devices import DRUM_PADS
+    from grooveborn.core.model import INSTRUMENT, Note
+    from grooveborn.ui import step_seq
+
+    w, app = window
+    cells = []
+
+    class CountingPainter(QPainter):
+        def drawRoundedRect(self, *args) -> None:
+            cells.append(1)
+            super().drawRoundedRect(*args)
+
+    t = w.doc.add_track(INSTRUMENT, "drums", "Long")
+    try:
+        notes = [Note(36 + i % 14, i * 0.31, 0.25) for i in range(400)] + [Note(36, 0.02, 0.25), Note(36, 0.125, 0.25)]
+        clip = w.doc.add_midi_clip(t.id, 0.0, 4000.0, notes)
+        w.ctx.open_for_edit(clip.id)
+        w.tabs.setCurrentWidget(w.steps)
+        app.processEvents()
+        grid, pat = w.steps.grid, w.doc.project.patterns[clip.pattern_id]
+        assert grid.steps() == 16_000
+        monkeypatch.setattr(step_seq, "QPainter", CountingPainter)
+        grid.grab(QRect(5000, 0, 280, grid.height()))
+        assert 0 < len(cells) <= 8 * 12 + 8  # ten columns and the ones cut by the edges, and the pad names
+        by_cell = grid._by_cell(pat)
+        for _key, pitch in DRUM_PADS:
+            for step in range(600):
+                assert by_cell.get((pitch, step)) is grid._find(pat, pitch, step), (pitch, step)
+    finally:
+        w.doc.remove_track(t.id)
+
+
+def test_the_transport_shows_an_imported_songs_own_tempo_and_signature(window, tmp_path):
+    """5/32 at 500 BPM showed as 5/2 at 300, and the next change of the numerator wrote the 2 into the song."""
+    w, app = window
+    before, bar = w.doc.project, w.transport
+    try:
+        assert w.load(_write_project(tmp_path / "odd.grooveborn", numerator=17, denominator=32, bpm=500.0))
+        assert (bar.bpm.value(), bar.num.value(), bar.den.currentData()) == (500.0, 17, 32)
+        bar.num.setValue(5)
+        assert (w.doc.project.numerator, w.doc.project.denominator, w.doc.project.bpm) == (5, 32, 500.0)
+        assert w.load(_write_project(tmp_path / "plain.grooveborn", bpm=90.0))  # the boxes narrow again, silently
+        assert (bar.bpm.maximum(), bar.num.maximum(), w.doc.project.bpm, w.doc.dirty) == (300.0, 16, 90.0, False)
+    finally:
+        w.doc.reset(before)
+        w._after_load()
+        app.processEvents()
+
+
+# ---- clipboard ----------------------------------------------------------------------------------------------------
+
+def test_cut_and_paste_keeps_the_notes(window):
+    """Cutting the only clip of a pattern removed the pattern, and pasting then did nothing: the notes were gone."""
+    from grooveborn.core.document import Document
+    from grooveborn.core.model import INSTRUMENT, Note
+    from grooveborn.core.presets import new_project_template
+
+    w, _app = window
+    before = w.doc.project
+    t = w.doc.add_track(INSTRUMENT, "synth", "Cut")
+    c = w.doc.add_midi_clip(t.id, 0.0, 4.0, [Note(60, 0.0, 1.0), Note(64, 1.0, 1.0)])
+    w.ctx.select_clips({c.id}, t.id)
+    w.arrangement.cut()
+    assert not t.clips
+    w.arrangement.paste(4.0)
+    w.arrangement.paste(8.0)
+    first, second = w.doc.project.track(t.id).clips
+    assert (first.start, second.start) == (4.0, 8.0) and first.pattern_id == second.pattern_id  # still linked
+    assert [n.pitch for n in w.doc.project.patterns[first.pattern_id].notes] == [60, 64]
+    w.doc.undo(); w.doc.undo(); w.doc.undo()
+    assert len(w.doc.project.track(t.id).clips) == 1
+    # into another project: the clipboard holds what the clips play
+    other = Document()
+    new_project_template(other)
+    try:
+        w.doc.reset(other.project)
+        synth = next(x for x in other.project.tracks if x.instrument and x.instrument.kind == "synth")
+        w.ctx.select_track(synth.id)
+        w.arrangement.paste(0.0)
+        [pasted] = synth.clips
+        assert len(other.project.patterns[pasted.pattern_id].notes) == 2
+    finally:
+        w.doc.reset(before)
+        w._after_load()
+
+
+def _two_tracks(w):
+    """Two synth tracks with a clip each, both clips selected; returns the tracks."""
+    from grooveborn.core.model import INSTRUMENT, Note
+
+    tracks = [w.doc.add_track(INSTRUMENT, "synth", name) for name in ("Bass", "Lead")]
+    clips = [w.doc.add_midi_clip(t.id, i * 2.0, 4.0, [Note(40 + i, 0.0, 1.0)]) for i, t in enumerate(tracks)]
+    w.ctx.select_clips({c.id for c in clips}, tracks[1].id)
+    return tracks
+
+
+def test_clips_of_several_tracks_are_pasted_onto_their_own_tracks(other_project):
+    """The clips came out of a set in any order, and those of the first track went to the selected one."""
+    from grooveborn.core.model import Project
+
+    w = other_project
+    w.doc.reset(Project())
+    for _ in range(6):
+        bass, lead = _two_tracks(w)
+        w.arrangement.copy()
+        w.arrangement.paste(8.0)
+        assert [[c.start for c in t.clips] for t in (bass, lead)] == [[0.0, 8.0], [2.0, 10.0]]
+
+
+def test_clips_of_several_tracks_paste_into_another_project(other_project):
+    from grooveborn.core.model import Project
+
+    w = other_project
+    w.doc.reset(Project())
+    _two_tracks(w)
+    w.arrangement.copy()
+    w.doc.reset(Project())
+    w.arrangement.paste(0.0)
+    p = w.doc.project
+    assert [t.name for t in p.tracks] == ["Bass", "Lead"]
+    assert [p.patterns[t.clips[0].pattern_id].notes[0].pitch for t in p.tracks] == [40, 41]
+    w.doc.undo()
+    assert not w.doc.project.tracks
+
+
+def test_a_new_track_for_pasted_clips_sounds_like_the_old_one(other_project):
+    """Drums pasted into another project were played by a synth."""
+    from grooveborn.core.model import INSTRUMENT, Note, Project, Sample
+
+    w = other_project
+    w.doc.reset(Project())
+    drums = w.doc.add_track(INSTRUMENT, "drums", "Beat")
+    drums.instrument.params["vol0"] = -12.0
+    drums.instrument.data["pad1"] = "snare"
+    w.doc.project.samples["snare"] = Sample("snare", "My snare", "snare.wav")
+    lead = w.doc.add_track(INSTRUMENT, "synth", "Lead")
+    for t in (drums, lead):
+        w.doc.add_midi_clip(t.id, 0.0, 4.0, [Note(36, 0.0, 1.0)])
+    w.arrangement.select_all()
+    w.arrangement.copy()
+    w.doc.reset(Project())
+    w.arrangement.paste(0.0)
+    beat, second = w.doc.project.tracks
+    assert (beat.name, beat.instrument.kind, beat.instrument.params["vol0"]) == ("Beat", "drums", -12.0)
+    assert beat.instrument.id != drums.instrument.id and second.instrument.kind == "synth"
+    assert w.doc.project.samples[beat.instrument.data["pad1"]].name == "My snare"
+
+
+def test_a_clip_pasted_into_another_version_of_the_song_keeps_its_notes(other_project):
+    """The pattern has the same id there but other notes: the pasted clip played those."""
+    from grooveborn.core.model import Project
+
+    w = other_project
+    w.doc.reset(Project())
+    bass, _lead = _two_tracks(w)
+    older = w.doc.project.to_dict()
+    w.ctx.select_clips({bass.clips[0].id}, bass.id)
+    w.arrangement.copy()
+    w.doc.reset(Project.from_dict(older))
+    p = w.doc.project
+    p.patterns[p.tracks[0].clips[0].pattern_id].notes[0].pitch = 99
+    w.ctx.select_track(p.tracks[0].id)
+    w.arrangement.paste(8.0)
+    assert [p.patterns[c.pattern_id].notes[0].pitch for c in p.tracks[0].clips] == [99, 40]
+
+
+# ---- opening while something is going on ---------------------------------------------------------------------------
+
+def test_opening_a_project_lets_go_of_a_held_clip(other_project, tmp_path):
+    """The edit stayed open: the next edits didn't reach the engine and closing didn't ask to save them."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from grooveborn.core.model import Project
+
+    w = other_project
+    w.doc.reset(Project())
+    _two_tracks(w)
+    arr = w.arrangement
+    arr.horizontalScrollBar().setValue(0)
+    row = arr.rows[0]
+    QTest.mousePress(arr.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                     QPoint(int(arr.bx(1.0)), arr.ry(row) + 30))
+    assert w.doc.in_transaction and arr._drag
+    assert w.load(_write_project(tmp_path / "new.grooveborn"))
+    assert not w.doc.in_transaction and arr._drag is None
+    before = len(w.doc.project.tracks)
+    w.add_audio_track()
+    assert w.doc.dirty and w.doc.can_undo() and len(w.engine.runtimes) == before + 1
+
+
+def test_a_recording_ends_before_another_project_opens(window, monkeypatch):
+    """It went on, and its take landed in the new project; closing the window lost it without a word."""
+    w, _app = window
+    finished = []
+    monkeypatch.setattr(w, "_finish_recording", lambda: (finished.append(w.doc.project), setattr(w.engine, "recording", False)))
+    w.doc.dirty = False
+    w.engine.recording = True
+    assert w._confirm_discard() and finished == [w.doc.project] and not w.engine.playing
+
+
+def test_each_opened_project_gets_the_whole_audio_allowance(other_project, tmp_path, monkeypatch):
+    """The last project's share was given back only after the new one had loaded: its silent file was refused."""
+    import numpy as np
+    import soundfile as sf
+
+    from grooveborn.audio import samples
+    from grooveborn.core.document import Document
+    from grooveborn.core.model import AUDIO
+    from grooveborn.core.project_io import save_project
+
+    monkeypatch.setattr(samples, "SHARED_ALLOWANCE", 40 << 20)  # room for one of these files
+    w, paths = other_project, []
+    for name in ("a", "b"):
+        flac = tmp_path / f"{name}.flac"
+        sf.write(flac, np.zeros((48000 * 20, 1), np.float32), 48000, format="FLAC")
+        doc = Document()
+        t = doc.add_track(AUDIO, name="Vox")
+        doc.add_audio_clip(t.id, doc.add_sample(str(flac), name), 0.0, 1.0)
+        paths.append(tmp_path / f"{name}.grooveborn")
+        save_project(doc.project, paths[-1])
+    for path in (*paths, paths[0]):
+        assert w.load(str(path))
+        [s] = w.doc.project.samples.values()
+        assert w.ctx.store.cached(s.path) is not None
+
+
+def test_new_while_playing_stops_the_play_button_too(other_project, monkeypatch):
+    w, shown = other_project, []
+    monkeypatch.setattr(w, "_confirm_discard", lambda: True)
+    w.toggle_play()
+    monkeypatch.setattr(w.transport, "set_playing", lambda on, _action: shown.append(on))
+    w.new_project()
+    assert not w.engine.playing and shown == [False]
+
+
+# ---- limits a user can reach ---------------------------------------------------------------------------------------
+
+def test_an_import_that_would_lock_the_project_is_taken_back(other_project, tmp_path, monkeypatch):
+    """A MIDI file with hundreds of tracks made a project that saved fine and then never opened again."""
+    from test_core import NOTE_OFF, NOTE_ON, _midi_file
+
+    from grooveborn.core import validate
+    from grooveborn.i18n import tr
+
+    w = other_project
+    path = _midi_file(tmp_path / "x.mid", NOTE_ON + NOTE_OFF)
+    before = w.doc.project.to_dict()
+    monkeypatch.setattr(validate, "MAX_TRACKS", len(before["tracks"]))
+    w.import_files([path], "", 0.0)
+    assert w.doc.project.to_dict() == before
+    assert w.status_msg.text() == tr("msg.import_too_big", where="tracks")
+    monkeypatch.undo()
+    w.import_files([path], "", 0.0)
+    assert len(w.doc.project.tracks) == len(before["tracks"]) + 1
+
+
+def test_a_save_that_would_not_open_again_says_so(other_project, tmp_path, shown, monkeypatch):
+    """It replaced the last file that opened. Now it goes beside it, and the project stays unsaved: closing asks."""
+    from grooveborn.core import validate
+    from grooveborn.core.presets import new_project_template
+    from grooveborn.i18n import tr
+    from grooveborn.ui import main_window
+
+    w = other_project
+    new_project_template(w.doc)
+    path = tmp_path / "song.grooveborn"
+    assert w._save_to(str(path)) and shown == [] and not w.doc.dirty
+    good = path.read_bytes()
+    w.add_audio_track()
+    with monkeypatch.context() as m:
+        m.setattr(validate, "MAX_TRACKS", 3)
+        for _ in range(2):  # the second time into the same file
+            assert not w._save_to(str(path))
+            assert shown.pop() == tr("msg.saved_too_big", where="tracks", name="song (2).grooveborn")
+        w._autosave()
+    assert sorted(f.name for f in tmp_path.glob("*.grooveborn")) == ["song (2).grooveborn", "song.grooveborn"]
+    assert path.read_bytes() == good and w.doc.dirty and w.doc.path == str(path) and shown == []
+    assert not (main_window.app_dir("autosave") / "autosave.grooveborn").exists()
+    w.doc.undo()
+    assert w._save_to(str(path)) and not w.doc.dirty
+
+
+# ---- boxes show what the project has, and write only what the user typed -------------------------------------------
+
+def test_looking_at_a_long_pattern_doesnt_shorten_it(other_project, window):
+    """The length boxes end at 256 bars and two decimals (piano roll) and at 16 bars (step sequencer): leaving the first
+    cut a longer pattern, one step down in the second turned 120 bars into 15."""
+    from grooveborn.core.model import INSTRUMENT, Project
+
+    w, app = other_project, window[1]
+    w.doc.reset(Project())
+    t = w.doc.add_track(INSTRUMENT, "drums")
+    for beats in (1280.0, 5.3333, 0.1):
+        clip = w.doc.add_midi_clip(t.id, 0.0, beats)
+        w.ctx.open_for_edit(clip.id)
+        app.processEvents()
+        w.piano.length.editingFinished.emit()  # clicking into the box and out again
+        assert w.doc.project.patterns[clip.pattern_id].length == beats
+    long = w.doc.add_midi_clip(t.id, 0.0, 480.0)
+    w.ctx.open_for_edit(long.id)
+    assert w.steps.bars.value() == 120
+    w.steps.bars.stepDown()
+    assert w.doc.project.patterns[long.pattern_id].length == 119 * 4.0
+    w.piano.length.setValue(2.0)
+    w.piano.length.editingFinished.emit()
+    assert w.doc.project.patterns[long.pattern_id].length == 8.0
+
+
+def test_the_tempo_box_follows_another_project_while_it_has_the_focus(other_project, window):
+    from grooveborn.core.model import Project
+
+    w, app = other_project, window[1]
+    w.activateWindow()
+    w.transport.bpm.setFocus()
+    app.processEvents()
+    w.doc.reset(Project(bpm=90.0))
+    assert w.transport.bpm.value() == 90.0
+    w.transport.bpm.stepUp()
+    assert w.doc.project.bpm == 91.0
+    w.arrangement.setFocus()
+
+
+def test_the_computer_keyboard_ends_with_midi(window):
+    """The top octave's upper keys went up to note 136: a synth played them, a saved project can't hold them."""
+    from PySide6.QtTest import QTest
+
+    w, _app = window
+    w.activateWindow()
+    assert QTest.qWaitForWindowActive(w)
+    w.arrangement.setFocus()
+    octave, w.octave = w.octave, 108
+    w.set_piano(True)
+    try:
+        w.engine.live.clear()
+        QTest.keyClicks(w.arrangement, "QUIP")  # 120, 131, 132, 136
+        assert {e[3] for e in w.engine.live} == {120}
+    finally:
+        w.set_piano(False)
+        w.octave = octave
+
+
+# ---- too little memory for warped audio ---------------------------------------------------------------------------
+
+def test_an_export_without_memory_says_so_in_the_users_words(window, shown, monkeypatch):
+    """numpy's "Unable to allocate 176. GiB for an array with shape…" reached the user, or nothing did."""
+    from grooveborn.core.model import Project
+    from grooveborn.i18n import tr
+    from grooveborn.ui import main_window
+    from grooveborn.ui.dialogs import EXPORT_FORMATS, RenderWorker
+
+    w, _app = window
+
+    def no_memory(*_a, **_k) -> None:
+        raise MemoryError("Unable to allocate 176. GiB")
+
+    results = []
+    worker = RenderWorker(Project(), {"format": EXPORT_FORMATS[1], "sr": 44100, "range": "song", "tail": 0.0,
+                                      "normalize": False, "stems": False, "path": "never written"})
+    worker.done.connect(lambda err, files: results.append((err, files)))
+    monkeypatch.setattr(worker.renderer, "render", no_memory)
+    worker.run()
+    assert results == [(tr("msg.no_memory"), [])]
+    monkeypatch.setattr(main_window, "ExportDialog", type("Dialog", (), {
+        "__init__": lambda self, *_a: None, "exec": lambda self: True, "values": lambda self: {}}))
+    monkeypatch.setattr(main_window, "RenderWorker", no_memory)
+    w.export_audio()
+    assert shown == [tr("msg.export_failed", err=tr("msg.no_memory"))]
+
+
+def test_a_damaged_midi_file_is_named_without_pythons_words(window, tmp_path):
+    from grooveborn.i18n import tr
+
+    w, _app = window
+    (tmp_path / "bad.mid").write_bytes(b"MThd\x00\x00")
+    w.import_files([str(tmp_path / "bad.mid")], "", 0.0)
+    assert w.status_msg.text() == tr("msg.cant_read", name="bad.mid")
+
+
+def test_clips_that_cant_be_warped_are_named(window, shown, monkeypatch):
+    from grooveborn.audio.engine import WarpMemoryError
+    from grooveborn.i18n import tr
+    from grooveborn.ui import main_window
+
+    w, _app = window
+    text = tr("msg.warp_memory", names="take")
+    monkeypatch.setattr(w.engine, "_sample_names", {"take.wav": "take"})
+    monkeypatch.setattr(w.engine.warp, "starved", {"take.wav"})
+    w._tick()
+    assert w.status_msg.text() == text
+
+    class Dialog:
+        def __init__(self, *_a) -> None: ...
+        def exec(self) -> bool:
+            return True
+        def values(self) -> dict:
+            return {}
+
+    def worker(*_a) -> None:
+        raise WarpMemoryError(["take"])
+
+    monkeypatch.setattr(main_window, "ExportDialog", Dialog)
+    monkeypatch.setattr(main_window, "RenderWorker", worker)
+    w.export_audio()
+    assert shown == [tr("msg.export_failed", err=text)]

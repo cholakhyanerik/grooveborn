@@ -46,8 +46,9 @@ class Context(QObject):
             p = self.doc.project
             if not p.track(self.selected_track):
                 self.selected_track = p.tracks[0].id if p.tracks else ""
-            self.selected_clips = {c for c in self.selected_clips if p.find_clip(c)}
-            if self.open_clip and not p.find_clip(self.open_clip):
+            clips = {c.id for t in p.tracks for c in t.clips}
+            self.selected_clips = self.selected_clips & clips
+            if self.open_clip not in clips:
                 self.open_clip = ""
         self.changed.emit(scopes)
 

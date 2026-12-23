@@ -45,8 +45,7 @@ class Strip(QFrame):
         self.ctx, self.track, self.mixer = ctx, track, mixer
         self.setFixedWidth(108)
         self.setObjectName("strip")
-        sel = ctx.selected_track == track.id
-        self.setStyleSheet(f"QFrame#strip {{ background: {theme.BG3 if sel else theme.BG2}; border-radius: 6px; }}")
+        self.light(ctx.selected_track == track.id)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(3)
@@ -129,6 +128,9 @@ class Strip(QFrame):
         lay.addLayout(bottom, 1)
         self.sync()
 
+    def light(self, on: bool) -> None:
+        self.setStyleSheet(f"QFrame#strip {{ background: {theme.BG3 if on else theme.BG2}; border-radius: 6px; }}")
+
     def _db_label(self, v: float) -> None:
         self.db.setText(f"{v:+.1f} dB" if v > -59.9 else "-∞ dB")
 
@@ -183,6 +185,7 @@ class MixerPanel(QWidget):
         self.ctx = ctx
         self.showDevices = show_devices
         self.strips: dict[str, Strip] = {}
+        self._lit = ""  # the track whose strip is highlighted
         self.inner = QWidget()
         self.row = QHBoxLayout(self.inner)
         self.row.setContentsMargins(6, 6, 6, 6)
@@ -199,9 +202,12 @@ class MixerPanel(QWidget):
         self.rebuild()
 
     def _highlight(self) -> None:
+        """Only the strips that change: Qt goes through all widgets of a strip whose style is set."""
         sel = self.ctx.selected_track
-        for tid, s in self.strips.items():
-            s.setStyleSheet(f"QFrame#strip {{ background: {theme.BG3 if tid == sel else theme.BG2}; border-radius: 6px; }}")
+        for tid in {self._lit, sel} if self._lit != sel else ():
+            if tid in self.strips:
+                self.strips[tid].light(tid == sel)
+        self._lit = sel
 
     def _on_changed(self, scopes) -> None:
         if "live" in scopes:
@@ -215,6 +221,7 @@ class MixerPanel(QWidget):
     def rebuild(self) -> None:
         clear_layout(self, self.row)
         self.strips.clear()
+        self._lit = self.ctx.selected_track
         p = self.ctx.project
         for t in [x for x in p.tracks if x.kind != BUS] + p.buses():
             s = Strip(self.ctx, t, self)

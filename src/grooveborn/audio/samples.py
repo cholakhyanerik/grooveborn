@@ -61,7 +61,7 @@ class SampleStore:
         self.sr = sr
         self._cache: dict[str, SampleData] = {}
         self._failed: set[str] = set()
-        self._allowance = SHARED_ALLOWANCE
+        self._extra: dict[str, int] = {}  # path -> what it took from SHARED_ALLOWANCE
         self._lock = threading.Lock()
 
     def set_sample_rate(self, sr: int) -> None:
@@ -69,7 +69,15 @@ class SampleStore:
             if sr != self.sr:
                 self.sr = sr
                 self._cache.clear()
-                self._allowance = SHARED_ALLOWANCE
+                self._extra.clear()
+
+    def keep_only(self, paths: set[str]) -> None:
+        """Forget every other file: another project was opened, and its audio needs the memory (and the allowance)."""
+        with self._lock:
+            for known in (self._cache, self._extra):
+                for path in known.keys() - paths:
+                    del known[path]
+            self._failed &= paths
 
     def load(self, path: str) -> SampleData | None:
         with self._lock:
@@ -85,16 +93,21 @@ class SampleStore:
             extra = (decode_cost(info.frames, info.channels, info.samplerate, self.sr)
                      - MAX_DECODE_RATIO * Path(path).stat().st_size)
             with self._lock:
-                if extra > self._allowance:
+                if extra > SHARED_ALLOWANCE - sum(self._extra.values()):
                     raise ValueError(f"{path} would decode to far more than its size")
-                self._allowance -= max(extra, 0)
+                if extra > 0:
+                    self._extra[path] = extra
             raw, src_sr = read_audio(path)
             ch = raw.shape[1]
+            if not np.isfinite(raw.sum(dtype=np.float64)):  # a float file can hold NaN: never on to the sound card
+                raw = np.nan_to_num(raw, nan=0.0, posinf=1.0, neginf=-1.0)
             stereo = dsp.resample(to_stereo(raw), src_sr, self.sr)
             sd = SampleData(np.ascontiguousarray(stereo, np.float32), self.sr, src_sr, ch,
                             dsp.peaks(stereo.mean(axis=1)))
         except Exception:  # unreadable, damaged or too big: the clip stays silent and the window lists it
-            self._failed.add(path)
+            with self._lock:
+                self._failed.add(path)
+                self._extra.pop(path, None)
             return None
         with self._lock:
             self._cache[path] = sd

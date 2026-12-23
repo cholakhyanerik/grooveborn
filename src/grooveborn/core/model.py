@@ -12,7 +12,9 @@ Time units:
 """
 
 import re
+import sys
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
 
 from grooveborn.core.tempo import TempoMap, tempo_map
@@ -23,7 +25,9 @@ TRACK_COLORS = (
 )
 
 INSTRUMENT, AUDIO, BUS, MASTER = "instrument", "audio", "bus", "master"
+FORMAT, FORMAT_VERSION = "grooveborn-project", 1  # of project.json; what it may contain: `validate.py`
 AUDIO_EXTENSIONS = (".wav", ".flac", ".ogg", ".mp3", ".aif", ".aiff", ".opus")
+MAX_NAME = 256  # characters: as long as file names get; Qt takes milliseconds to measure a much longer one
 _NOT_IN_FILE_NAMES = set('<>:"/\\|?*')
 
 
@@ -38,6 +42,20 @@ def safe_file_stem(name: object, fallback: str = "Untitled") -> str:
     Default save and export paths are built from project names, and `Path(folder) / "\\\\host\\x"` is the share."""
     text = "".join(ch for ch in name if ch not in _NOT_IN_FILE_NAMES and ch.isprintable()) if isinstance(name, str) else ""
     return text.strip(" .")[:120] or fallback
+
+
+_NOT_IN_NAMES = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
+
+
+def one_line(name: str) -> str:
+    """`name` as a label, UTF-8 and XML can hold it: no line breaks or control characters (MIDI files bring them), no
+    half of a surrogate pair (some file names do)."""
+    return _NOT_IN_NAMES.sub(" ", name).encode("utf-8", "replace").decode("utf-8")
+
+
+def is_number(value: object) -> bool:
+    """A finite int or float: not a bool, text, NaN or infinity, nor an int beyond the floats (JSON allows it)."""
+    return type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
 
 
 def new_id() -> str:
@@ -280,12 +298,20 @@ class Project:
         return tempo_map(self.bpm, tuple(self.tempo_points))
 
     def clip_end(self, clip: Clip) -> float:
-        if isinstance(clip, AudioClip):
-            if clip.warped:
-                return clip.start + clip.duration * clip.source_bpm / 60.0
+        """Beat where the clip ends."""
+        return self.clip_ends([clip])[0]
+
+    def clip_ends(self, clips: list[Clip]) -> list[float]:
+        """Beats where the clips end. Audio clips that keep their speed follow the tempo map: they are converted
+        together, one by one that takes 20 µs each."""
+        ends = [c.start + c.duration * c.source_bpm / 60.0 if isinstance(c, AudioClip) else c.end for c in clips]
+        plain = [i for i, c in enumerate(clips) if isinstance(c, AudioClip) and not c.warped]
+        if plain:
             tm = self.tempo_map()
-            return float(tm.beats(tm.seconds(clip.start) + clip.duration))
-        return clip.end
+            seconds = tm.seconds([clips[i].start for i in plain]) + [clips[i].duration for i in plain]
+            for i, end in zip(plain, tm.beats(seconds).tolist(), strict=True):
+                ends[i] = end
+        return ends
 
     def audio_seconds_between(self, clip: AudioClip, a: float, b: float) -> float:
         """Source-audio seconds covered by clip-timeline beats a..b (warp aware)."""
@@ -296,11 +322,7 @@ class Project:
 
     def content_end(self) -> float:
         """Beat where the last clip ends (0 for an empty project)."""
-        end = 0.0
-        for t in self.tracks:
-            for c in t.clips:
-                end = max(end, self.clip_end(c))
-        return end
+        return max(0.0, max(self.clip_ends([c for t in self.tracks for c in t.clips]), default=0.0))
 
     def next_color(self) -> str:
         return TRACK_COLORS[len(self.tracks) % len(TRACK_COLORS)]
@@ -308,6 +330,10 @@ class Project:
     def pattern_users(self, pattern_id: str) -> int:
         return sum(1 for t in self.tracks for c in t.clips
                    if isinstance(c, MidiClip) and c.pattern_id == pattern_id)
+
+    def pattern_uses(self) -> Counter[str]:
+        """Pattern id -> number of MIDI clips that play it: `pattern_users()` for all of them in one pass."""
+        return Counter(c.pattern_id for t in self.tracks for c in t.clips if isinstance(c, MidiClip))
 
     def drop_unused_patterns(self) -> None:
         used = {c.pattern_id for t in self.tracks for c in t.clips if isinstance(c, MidiClip)}
@@ -317,7 +343,7 @@ class Project:
     # ---- serialisation -------------------------------------------------------
     def to_dict(self) -> dict:
         return {
-            "format": "grooveborn-project", "version": 1,
+            "format": FORMAT, "version": FORMAT_VERSION,
             "name": self.name, "bpm": self.bpm, "numerator": self.numerator,
             "denominator": self.denominator,
             "loop": [self.loop_enabled, self.loop_start, self.loop_end],
@@ -330,6 +356,7 @@ class Project:
 
     @classmethod
     def from_dict(cls, d: dict) -> Project:
+        """From `to_dict()`. Data from a file goes through `validate.read_project()`, never straight here."""
         loop = d.get("loop", [False, 0.0, 16.0])
         p = cls(
             name=safe_file_stem(d.get("name")), bpm=float(d.get("bpm", 120.0)),

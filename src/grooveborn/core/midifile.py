@@ -1,10 +1,14 @@
 """Minimal, dependency-free Standard MIDI File (SMF) reader and writer."""
 
 import struct
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-from grooveborn.core.model import INSTRUMENT, MidiClip, Note, Project
+import numpy as np
+
+from grooveborn.core.model import INSTRUMENT, MidiClip, Note, Project, one_line
 from grooveborn.core.timeline import clip_notes
+from grooveborn.core.validate import MAX_BEATS, MAX_STORED_NOTES, MAX_TEMPO, MAX_TRACKS, MIN_TEMPO
 
 PPQ = 480
 
@@ -28,15 +32,16 @@ class MidiFileData:
 
 def _vlq(data: bytes, i: int) -> tuple[int, int]:
     v = 0
-    while True:
-        b = data[i]
+    for b in data[i:i + 4]:  # the format's longest: a crafted run of 0x80 would build a number of millions of bits
         i += 1
         v = (v << 7) | (b & 0x7F)
         if not b & 0x80:
             return v, i
+    raise ValueError("a damaged number")
 
 
 def read_midi(path: str) -> MidiFileData:
+    """The file's notes, tempo and time signature, within what a project may hold (`validate.py`)."""
     with open(path, "rb") as f:
         data = f.read()
     if data[:4] != b"MThd":
@@ -47,6 +52,7 @@ def read_midi(path: str) -> MidiFileData:
         raise ValueError("SMPTE-timed MIDI files are not supported")
     ppq = division or 480
     pos = 8 + hlen
+    last_tick, room = MAX_BEATS * ppq, MAX_STORED_NOTES
     out = MidiFileData()
     tempo_found = sig_found = False
     for ti in range(ntrk):
@@ -57,7 +63,7 @@ def read_midi(path: str) -> MidiFileData:
         pos = end
         tick, status = 0, 0
         name = f"Track {ti + 1}"
-        open_notes: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        open_notes: defaultdict[tuple[int, int], deque[tuple[int, int]]] = defaultdict(deque)
         per_channel: dict[int, list[Note]] = {}
         while i < end:
             delta, i = _vlq(data, i)
@@ -66,16 +72,19 @@ def read_midi(path: str) -> MidiFileData:
             if b == 0xFF:  # meta
                 mtype = data[i + 1]
                 mlen, i = _vlq(data, i + 2)
-                payload = data[i:i + mlen]
+                payload = data[i:min(i + mlen, i + 256, end)]  # a name may claim to be as long as the rest of the file
                 i += mlen
                 if mtype == 0x03 and payload:
-                    name = payload.decode("latin-1", "replace").strip() or name
+                    name = one_line(payload.decode("latin-1")).strip() or name
                 elif mtype == 0x51 and len(payload) == 3 and not tempo_found:
-                    out.bpm = round(60_000_000 / int.from_bytes(payload, "big"), 3)
-                    tempo_found = True
+                    us = int.from_bytes(payload, "big")
+                    if us:
+                        out.bpm = min(max(round(60_000_000 / us, 3), MIN_TEMPO), MAX_TEMPO)
+                        tempo_found = True
                 elif mtype == 0x58 and len(payload) >= 2 and not sig_found:
-                    out.numerator, out.denominator = payload[0], 2 ** payload[1]
-                    sig_found = True
+                    if payload[0] and payload[1] <= 6:  # some programs write 6/8 as (6, 8), which would be 6/256
+                        out.numerator, out.denominator = payload[0], 2 ** payload[1]
+                        sig_found = True
                 elif mtype == 0x2F:
                     break
                 continue
@@ -93,17 +102,22 @@ def read_midi(path: str) -> MidiFileData:
             d1, d2 = data[i], data[i + 1]
             i += 2
             if kind == 0x90 and d2 > 0:
-                open_notes.setdefault((ch, d1), []).append((tick, d2))
+                open_notes[ch, d1].append((tick, d2))
             elif kind == 0x80 or (kind == 0x90 and d2 == 0):
                 stack = open_notes.get((ch, d1))
                 if stack:
-                    on_tick, vel = stack.pop(0)
+                    room -= 1
+                    if tick > last_tick or room < 0:
+                        raise ValueError(f"more than {MAX_BEATS} beats or {MAX_STORED_NOTES} notes")
+                    on_tick, vel = stack.popleft()
                     per_channel.setdefault(ch, []).append(
                         Note(d1, on_tick / ppq, max(1, tick - on_tick) / ppq, vel / 127.0))
         for ch, notes in sorted(per_channel.items()):
             notes.sort(key=lambda n: (n.start, n.pitch))
             label = name if len(per_channel) == 1 else f"{name} ch{ch + 1}"
             out.tracks.append(MidiTrackData(label, notes, ch))
+        if len(out.tracks) > MAX_TRACKS:
+            raise ValueError(f"more than {MAX_TRACKS} tracks")
     return out
 
 
@@ -146,7 +160,7 @@ def write_midi(path: str, bpm: float, numerator: int, denominator: int,
         meta.append((int(round(beat * PPQ)), 1, b"\xFF\x51\x03" + us.to_bytes(3, "big")))
     chunks.append(_track_chunk(meta))
     for name, notes, ch in tracks:
-        nb = name.encode("utf-8")[:120]
+        nb = name.encode("utf-8", "replace")[:120]
         ev: list[tuple[int, int, bytes]] = [(0, 0, b"\xFF\x03" + _w_vlq(len(nb)) + nb)]
         ch &= 0x0F
         for start, length, pitch, vel in notes:
@@ -169,7 +183,8 @@ def project_to_midi(p: Project, path: str, track_ids: set[str] | None = None) ->
         notes = []
         for c in t.clips:
             if isinstance(c, MidiClip) and not c.muted and c.pattern_id in p.patterns:
-                notes += clip_notes(c, p.patterns[c.pattern_id])
+                # a note before the song's start is never played, and MIDI has no time before 0
+                notes += [n for n in clip_notes(c, p.patterns[c.pattern_id]) if n[0] >= 0.0]
         ch = 9 if t.instrument and t.instrument.kind == "drums" else (i % 15)
         if ch == 9 and not (t.instrument and t.instrument.kind == "drums"):
             ch = 10
@@ -183,14 +198,13 @@ def tempo_steps(p: Project, step: float = 0.25, tolerance: float = 0.05) -> list
     if not p.tempo_points:
         return None
     tm = p.tempo_map()
-    end = max(b for b, _ in p.tempo_points) + step
+    end = max(0.0, max(b for b, _ in p.tempo_points)) + step
+    beats = np.arange(0.0, end, step)
+    steps = step * 60.0 / (tm.seconds(beats + step) - tm.seconds(beats))  # average tempo keeps the timing exact
     out: list[tuple[float, float]] = []
-    b = 0.0
-    while b < end:
-        v = step * 60.0 / (tm.seconds(b + step) - tm.seconds(b))  # average tempo keeps the timing exact
+    for b, v in zip(beats.tolist(), steps.tolist(), strict=True):
         if not out or abs(v - out[-1][1]) > tolerance:
             out.append((b, round(v, 4)))
-        b += step
     last = round(tm.bpm_at(end), 4)
     if abs(last - out[-1][1]) > tolerance:
         out.append((end, last))

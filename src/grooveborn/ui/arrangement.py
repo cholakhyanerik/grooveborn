@@ -6,29 +6,35 @@ drawn, waveforms come from pre-computed peak envelopes).
 
 import math
 import os
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from operator import itemgetter
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QAbstractScrollArea, QColorDialog, QInputDialog, QMenu
 
-from grooveborn.core.devices import ParamSpec, automatable_params, device_spec, format_value
+from grooveborn.core.devices import INSTRUMENT_KINDS, ParamSpec, automatable_params, device_spec, format_value
 from grooveborn.core.model import (
     AUDIO,
     INSTRUMENT,
+    MAX_NAME,
     TRACK_COLORS,
     AudioClip,
     AutomationLane,
+    Device,
     MidiClip,
+    Pattern,
+    Sample,
     Track,
     new_id,
 )
-from grooveborn.core.tempo import MAX_BPM, MIN_BPM
-from grooveborn.core.timeline import clip_notes, snap, snap_floor
+from grooveborn.core.tempo import MAX_BPM, MIN_BPM, TempoMap
+from grooveborn.core.timeline import clip_notes, loops, snap, snap_floor
 from grooveborn.i18n import tr
 from grooveborn.ui import theme
-from grooveborn.ui.widgets import plain_tip
+from grooveborn.ui.widgets import elided, plain_tip
 
 HEADER_W = 214
 RULER_H = 26
@@ -44,14 +50,15 @@ MIDI_EXT = (".mid", ".midi")
 HEADER_TEXT_X = 14  # after the colour bar
 HEADER_METER_W = 16  # the level meter at the right edge, with a gap before it
 KIND_SHARE = 0.45  # at most this much of the first row for the type label (a plug-in's name can be long)
+QT_MAX = 2**31 - 1  # Qt's scroll bars count pixels in 32 bits
+MAX_LAYERS = 8  # clips on top of each other that are painted: nothing shows through more
 
 
 def header_labels(name: str, kind: str, name_fm: QFontMetrics, kind_fm: QFontMetrics) -> tuple[str, str]:
     """Track name and type label, elided so they share the header's first row without touching."""
     room = HEADER_W - HEADER_TEXT_X - HEADER_METER_W
-    kind = kind_fm.elidedText(kind, Qt.TextElideMode.ElideRight, int(room * KIND_SHARE))
-    name_room = room - kind_fm.horizontalAdvance(kind) - 8
-    return name_fm.elidedText(name, Qt.TextElideMode.ElideRight, int(name_room)), kind
+    kind = elided(kind_fm, kind, room * KIND_SHARE)
+    return elided(name_fm, name, room - kind_fm.horizontalAdvance(kind) - 8), kind
 
 
 def lane_spec(track: Track, target: str) -> tuple[ParamSpec, str]:
@@ -92,7 +99,7 @@ class ArrangementView(QAbstractScrollArea):
         self._drag: dict | None = None
         self._hover_edge = ""
         self.levels: dict[str, tuple[float, float]] = {}
-        self._wave_cache: dict = {}
+        self._pitches: dict[str, tuple[int, int]] = {}  # pattern id -> lowest and highest pitch, for one repaint
         self.show_tempo = False
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
@@ -141,7 +148,7 @@ class ArrangementView(QAbstractScrollArea):
         bpb = self.project.beats_per_bar()
         beats = max(self.project.content_end(), self.project.loop_end, 64 * bpb / 4) + 16 * bpb
         vw = max(1, self.viewport().width() - HEADER_W)
-        self.horizontalScrollBar().setRange(0, max(0, int(beats * self.ppb - vw)))
+        self.horizontalScrollBar().setRange(0, max(0, int(min(beats * self.ppb, QT_MAX) - vw)))
         self.horizontalScrollBar().setPageStep(vw)
         vh = max(1, self.viewport().height() - self.top)
         self.verticalScrollBar().setRange(0, max(0, self._content_h - vh))
@@ -170,17 +177,31 @@ class ArrangementView(QAbstractScrollArea):
     def snapv(self, beat: float) -> float:
         return snap(beat, self.ctx.snap)
 
-    def clip_rect(self, row: Row, clip) -> QRectF:
+    def clip_rect(self, row: Row, clip, end: float | None = None) -> QRectF:
+        """Where the clip is drawn; `end` is its last beat if `Project.clip_ends()` already found it."""
         x0 = self.bx(clip.start)
-        x1 = self.bx(self.project.clip_end(clip))
+        x1 = self.bx(self.project.clip_end(clip) if end is None else end)
         return QRectF(x0, self.ry(row) + 2, max(3.0, x1 - x0), row.h - 4)
+
+    def _reaching(self, row: Row, x0: float, x1: float, tm: TempoMap) -> list:
+        """The row's clips that may touch x0…x1. A guess on the safe side, before the tempo map gives their real ends:
+        most clips of a song are out of sight."""
+        first, last = self.xb(x0 - 4), self.xb(x1 + 1)  # clips are at least 3 pixels wide
+        fastest = tm.bpm if tm.constant else MAX_BPM
+        return [c for c in row.track.clips if c.start <= last and (
+            c.start >= first or first <= c.start + (c.length if isinstance(c, MidiClip) else c.duration / 60.0 * (
+                c.source_bpm if c.warped else fastest)))]
+
+    def _placed(self, row: Row, x0: float, x1: float) -> list[tuple]:
+        """(clip, rectangle) of the row's clips that may touch x0…x1."""
+        near = self._reaching(row, x0, x1, self.project.tempo_map())
+        return [(c, self.clip_rect(row, c, end)) for c, end in zip(near, self.project.clip_ends(near), strict=True)]
 
     def hit_clip(self, pos) -> tuple[Row, object, str] | None:
         r = self.row_at(pos.y())
         if r is None or r.lane is not None or pos.x() < HEADER_W:
             return None
-        for c in reversed(r.track.clips):
-            rect = self.clip_rect(r, c)
+        for c, rect in reversed(self._placed(r, pos.x(), pos.x())):
             if rect.contains(pos):
                 edge = ""
                 if rect.width() > 3 * EDGE:
@@ -212,6 +233,8 @@ class ArrangementView(QAbstractScrollArea):
 
     # ---- change handling ----------------------------------------------------------------
     def _on_changed(self, scopes) -> None:
+        if "all" in scopes:
+            self._drag = None  # another project, or another state of this one: what was held is gone
         if scopes & {"all", "structure", "content", "transport"}:
             self.relayout()
         else:
@@ -235,6 +258,8 @@ class ArrangementView(QAbstractScrollArea):
         p.setClipRect(QRect(HEADER_W, self.top, vw - HEADER_W, vh - self.top))
         self._paint_grid(p, b0, b1, bpb, vh)
         sel_track = self.ctx.selected_track
+        tm, uses = proj.tempo_map(), proj.pattern_uses()
+        self._pitches.clear()
         for r in self.rows:
             y = self.ry(r)
             if y > vh or y + r.h < self.top:
@@ -244,11 +269,8 @@ class ArrangementView(QAbstractScrollArea):
                     p.fillRect(QRectF(HEADER_W, y, vw, r.h), QColor(255, 255, 255, 8))
                 p.setPen(QColor(theme.LINE))
                 p.drawLine(HEADER_W, y + r.h - 1, vw, y + r.h - 1)
-                for c in r.track.clips:
-                    rect = self.clip_rect(r, c)
-                    if rect.right() < HEADER_W or rect.left() > vw:
-                        continue
-                    self._paint_clip(p, r, c, rect)
+                for c, rect in self._on_top([x for x in self._placed(r, HEADER_W, vw) if x[1].right() >= HEADER_W], vw):
+                    self._paint_clip(p, r, c, rect, tm, isinstance(c, MidiClip) and uses[c.pattern_id] > 1)
             else:
                 self._paint_lane(p, r, y, vw)
         if proj.loop_enabled:
@@ -277,15 +299,16 @@ class ArrangementView(QAbstractScrollArea):
         d = self._drag
         if d and d.get("mode") == "tempo_point":
             return d["range"]
-        vals = [v for _, v in self.project.tempo_points] or [self.project.bpm]
+        vals = [v for _, v in self.project.tempo_points] or [min(MAX_BPM, max(MIN_BPM, self.project.bpm))]
         lo, hi = max(MIN_BPM, min(vals) - 30.0), min(MAX_BPM, max(vals) + 30.0)
         if hi - lo < 80.0:
             mid = (hi + lo) / 2
             lo, hi = max(MIN_BPM, mid - 40.0), min(MAX_BPM, mid + 40.0)
         return lo, hi
 
-    def _ty(self, bpm: float) -> float:
-        lo, hi = self._tempo_range()
+    def _ty(self, bpm: float, shown: tuple[float, float]) -> float:
+        """y of a tempo in the lane that shows `_tempo_range()`."""
+        lo, hi = shown
         n = (min(hi, max(lo, bpm)) - lo) / (hi - lo)
         return RULER_H + 5 + (1 - n) * (TEMPO_H - 10)
 
@@ -299,16 +322,16 @@ class ArrangementView(QAbstractScrollArea):
         y0 = RULER_H
         p.fillRect(QRect(0, y0, vw, TEMPO_H), QColor(theme.BG2))
         p.setClipRect(QRect(HEADER_W, y0, vw - HEADER_W, TEMPO_H))
-        pts = sorted(proj.tempo_points)
+        pts, shown = self._in_view(sorted(proj.tempo_points)), self._tempo_range()
         col = QColor(theme.ACCENT2)
         if not pts:
-            yy = self._ty(proj.bpm)
+            yy = self._ty(proj.bpm, shown)
             p.setPen(QPen(QColor(theme.TEXT_DIM), 1, Qt.PenStyle.DashLine))
             p.drawLine(QPointF(HEADER_W, yy), QPointF(vw, yy))
         else:
-            poly = [QPointF(HEADER_W, self._ty(pts[0][1]))]
-            poly += [QPointF(self.bx(b), self._ty(v)) for b, v in pts]
-            poly.append(QPointF(vw, self._ty(pts[-1][1])))
+            poly = [QPointF(HEADER_W, self._ty(pts[0][1], shown))]
+            poly += [QPointF(self.bx(b), self._ty(v, shown)) for b, v in pts]
+            poly.append(QPointF(vw, self._ty(pts[-1][1], shown)))
             fc = QColor(col)
             fc.setAlpha(36)
             p.setPen(Qt.PenStyle.NoPen)
@@ -320,12 +343,16 @@ class ArrangementView(QAbstractScrollArea):
             f = p.font()
             f.setPointSizeF(7)
             p.setFont(f)
+            last = (-math.inf, 0.0)  # x where the last label ends, and its y
             for b, v in pts:
-                x, y = self.bx(b), self._ty(v)
+                x, y = self.bx(b), self._ty(v, shown)
                 p.setPen(Qt.PenStyle.NoPen)
                 p.drawEllipse(QPointF(x, y), 3.2, 3.2)
-                p.setPen(QColor(theme.TEXT_DIM))
-                p.drawText(QPointF(x + 5, max(y0 + 10, y - 3)), f"{v:g}")
+                label_y = max(y0 + 10.0, y - 3)
+                if x >= last[0] or abs(label_y - last[1]) >= 8:  # crowded points' labels would only cover each other
+                    p.setPen(QColor(theme.TEXT_DIM))
+                    p.drawText(QPointF(x + 5, label_y), f"{v:g}")
+                    last = x + 5 + p.fontMetrics().horizontalAdvance(f"{v:g}"), label_y
         if px >= HEADER_W:
             p.setPen(QPen(QColor(theme.TEXT), 1))
             p.drawLine(QPointF(px, y0), QPointF(px, y0 + TEMPO_H))
@@ -350,8 +377,9 @@ class ArrangementView(QAbstractScrollArea):
         p.drawLine(HEADER_W - 1, y0, HEADER_W - 1, y0 + TEMPO_H)
 
     def _tempo_hit(self, pos) -> int | None:
+        shown = self._tempo_range()
         for i, (b, v) in enumerate(sorted(self.project.tempo_points)):
-            if abs(self.bx(b) - pos.x()) < 7 and abs(self._ty(v) - pos.y()) < 7:
+            if abs(self.bx(b) - pos.x()) < 7 and abs(self._ty(v, shown) - pos.y()) < 7:
                 return i
         return None
 
@@ -453,7 +481,30 @@ class ArrangementView(QAbstractScrollArea):
                     p.drawLine(QPointF(xx, self.top), QPointF(xx, vh))
             bar += 1
 
-    def _paint_clip(self, p: QPainter, r: Row, c, rect: QRectF) -> None:
+    def _in_view(self, points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        """The points (in time order) on screen or near it (their labels reach to the right), and the next one on each
+        side, for the lines that lead there."""
+        margin = 60
+        first = bisect_left(points, self.xb(HEADER_W - margin), key=itemgetter(0))
+        last = bisect_right(points, self.xb(self.viewport().width() + margin), key=itemgetter(0))
+        return points[max(0, first - 1):last + 1]
+
+    @staticmethod
+    def _on_top(clips: list[tuple], vw: int) -> list[tuple]:
+        """A row's (clip, rect) without those that lie under MAX_LAYERS others along their whole width. A song has none;
+        a crafted file can pile up thousands."""
+        if len(clips) <= MAX_LAYERS:
+            return clips
+        layers, seen = np.zeros(vw + 1, np.int32), []
+        for clip, rect in reversed(clips):  # the last one is painted on top
+            left = min(int(max(rect.left(), HEADER_W)), vw)
+            under = layers[left:max(int(min(rect.right(), vw)), left) + 1]  # never empty
+            if under.min() < MAX_LAYERS:
+                under += 1
+                seen.append((clip, rect))
+        return seen[::-1]
+
+    def _paint_clip(self, p: QPainter, r: Row, c, rect: QRectF, tm: TempoMap, linked: bool) -> None:
         col = QColor(r.track.color)
         selected = c.id in self.ctx.selected_clips
         body = QColor(col)
@@ -470,15 +521,13 @@ class ArrangementView(QAbstractScrollArea):
         if isinstance(c, MidiClip):
             pat = self.project.patterns.get(c.pattern_id)
             name = pat.name if pat else "?"
-            linked = pat is not None and self.project.pattern_users(c.pattern_id) > 1
             if pat:
                 self._paint_notes(p, c, pat, rect.adjusted(2, 16, -2, -3), col)
         else:
             s = self.project.samples.get(c.sample_id)
             name = s.name if s else "?"
-            linked = False
             if s:
-                self._paint_wave(p, c, s, rect.adjusted(0, 16, 0, -2), col)
+                self._paint_wave(p, c, s, rect.adjusted(0, 16, 0, -2), col, tm)
         p.setPen(QColor("#111111"))
         f = p.font()
         f.setPointSizeF(8)
@@ -487,7 +536,7 @@ class ArrangementView(QAbstractScrollArea):
         tw = rect.right() - text_x - (14 if linked else 4)
         if tw > 12:
             p.drawText(QRectF(text_x, rect.top() + 1, tw, 14), Qt.AlignmentFlag.AlignVCenter,
-                       p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, int(tw)))
+                       elided(p.fontMetrics(), name, tw))
         if isinstance(c, AudioClip) and c.warped and rect.width() > 30:
             p.setPen(QColor("#111111"))
             p.drawText(QRectF(rect.right() - 16, rect.top() + 1, 13, 14), Qt.AlignmentFlag.AlignCenter,
@@ -503,17 +552,18 @@ class ArrangementView(QAbstractScrollArea):
             p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
 
     def _paint_notes(self, p: QPainter, c: MidiClip, pat, area: QRectF, col: QColor) -> None:
-        if not pat.notes or area.height() < 6:
+        if not pat.notes or area.height() < 6 or not loops(c, pat):
             return
-        lo = min(n.pitch for n in pat.notes)
-        hi = max(n.pitch for n in pat.notes)
+        if pat.id not in self._pitches:  # once for all clips that play it
+            self._pitches[pat.id] = min(n.pitch for n in pat.notes), max(n.pitch for n in pat.notes)
+        lo, hi = self._pitches[pat.id]
         span = max(8, hi - lo + 1)
         nh = max(1.5, min(5.0, area.height() / span))
         light = QColor(col).lighter(150)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(light)
         vw = self.viewport().width()
-        for start, length, pitch, _vel in clip_notes(c, pat):
+        for start, length, pitch, _vel in clip_notes(c, pat, (self.xb(HEADER_W - 2), self.xb(vw))):
             x = self.bx(start)
             if x > vw:
                 break
@@ -523,7 +573,7 @@ class ArrangementView(QAbstractScrollArea):
             y = area.bottom() - (pitch - lo + 1) / span * area.height()
             p.drawRect(QRectF(x, y, w, nh))
 
-    def _paint_wave(self, p: QPainter, c: AudioClip, s, area: QRectF, col: QColor) -> None:
+    def _paint_wave(self, p: QPainter, c: AudioClip, s, area: QRectF, col: QColor, tm: TempoMap) -> None:
         sd = self.ctx.store.cached(s.path) or self.ctx.store.load(s.path)
         if sd is None or area.width() < 2:
             return
@@ -537,14 +587,13 @@ class ArrangementView(QAbstractScrollArea):
         if c.warped:
             t = c.source_offset + (beats - c.start) * 60.0 / c.source_bpm
         else:
-            tm = self.project.tempo_map()
             t = c.source_offset + (np.asarray(tm.seconds(beats)) - tm.seconds(c.start))
         idx = np.clip((t * sd.sr / 256).astype(np.int64), 0, len(sd.peaks) - 1)
-        mins = np.minimum.reduceat(sd.peaks[:, 0], idx[:-1]) if len(idx) > 1 else sd.peaks[idx, 0]
-        maxs = np.maximum.reduceat(sd.peaks[:, 1], idx[:-1]) if len(idx) > 1 else sd.peaks[idx, 1]
+        peaks, cuts = sd.peaks[idx[0]:idx[-1] + 1], idx[:-1] - idx[0]  # not to the file's end: the last column took it all
+        mins, maxs = np.minimum.reduceat(peaks[:, 0], cuts), np.maximum.reduceat(peaks[:, 1], cuts)
         g = 10 ** (c.gain_db / 20)
         mid, half = area.center().y(), area.height() / 2 - 1
-        xs = cols[:-1] if len(cols) > 1 else cols
+        xs = cols[:-1]
         top = [QPointF(x, mid - min(1.0, v * g) * half) for x, v in zip(xs.tolist(), maxs.tolist())]
         bot = [QPointF(x, mid - max(-1.0, v * g) * half) for x, v in zip(reversed(xs.tolist()), reversed(mins.tolist()))]
         wc = QColor(col).lighter(160)
@@ -557,7 +606,7 @@ class ArrangementView(QAbstractScrollArea):
         p.setPen(QColor(theme.LINE))
         p.drawLine(HEADER_W, y + r.h - 1, vw, y + r.h - 1)
         spec, _ = lane_spec(r.track, r.lane.target)
-        pts = r.lane.points
+        pts = self._in_view(r.lane.points)
         col = QColor(r.track.color)
         if not pts:
             cur = self._current_value(r.track, r.lane.target, spec)
@@ -654,7 +703,7 @@ class ArrangementView(QAbstractScrollArea):
                 p.setFont(f)
                 p.setPen(QColor(theme.TEXT_DIM))
                 p.drawText(QRectF(18, y, HEADER_W - 44, r.h), Qt.AlignmentFlag.AlignVCenter,
-                           p.fontMetrics().elidedText("↳ " + name, Qt.TextElideMode.ElideRight, HEADER_W - 46))
+                           elided(p.fontMetrics(), "↳ " + name, HEADER_W - 46))
                 p.drawText(self._lane_close_rect(y), Qt.AlignmentFlag.AlignCenter, "×")
             p.setPen(QColor(theme.LINE))
             p.drawLine(0, y + r.h - 1, HEADER_W, y + r.h - 1)
@@ -837,9 +886,7 @@ class ArrangementView(QAbstractScrollArea):
             ids = set(d["base"])
             for r in self.rows:
                 if r.lane is None:
-                    for c in r.track.clips:
-                        if self.clip_rect(r, c).intersects(rect):
-                            ids.add(c.id)
+                    ids |= {c.id for c, at in self._placed(r, rect.left(), rect.right()) if at.intersects(rect)}
             self.ctx.select_clips(ids)
             return
         if mode == "erase":
@@ -1111,7 +1158,7 @@ class ArrangementView(QAbstractScrollArea):
                 proj.loop_enabled = not proj.loop_enabled
         elif chosen is a2:
             with self.ctx.doc.edit(tr("undo.loop"), "transport"):
-                proj.loop_start = min(c.start for c in sel)
+                proj.loop_start = max(0.0, min(c.start for c in sel))
                 proj.loop_end = max(proj.clip_end(c) for c in sel)
                 proj.loop_enabled = True
 
@@ -1215,7 +1262,7 @@ class ArrangementView(QAbstractScrollArea):
         name, ok = QInputDialog.getText(self, tr("menu.rename"), tr("label.name"), text=t.name)
         if ok and name.strip():
             with self.ctx.doc.edit(tr("menu.rename"), "structure"):
-                t.name = name.strip()
+                t.name = name.strip()[:MAX_NAME]
 
     def _rename_pattern(self, c: MidiClip) -> None:
         pat = self.project.patterns.get(c.pattern_id)
@@ -1224,7 +1271,7 @@ class ArrangementView(QAbstractScrollArea):
         name, ok = QInputDialog.getText(self, tr("menu.rename"), tr("label.name"), text=pat.name)
         if ok and name.strip():
             with self.ctx.doc.edit(tr("menu.rename"), "content"):
-                pat.name = name.strip()
+                pat.name = name.strip()[:MAX_NAME]
 
     def _color(self, t: Track) -> None:
         dlg = QColorDialog(QColor(t.color), self)
@@ -1309,43 +1356,85 @@ class ArrangementView(QAbstractScrollArea):
         self.ctx.select_clips({c.id for t in self.project.tracks for c in t.clips})
 
     def copy(self) -> None:
-        clips = [f for cid in self.ctx.selected_clips if (f := self.project.find_clip(cid))]
+        proj = self.project
+        clips = [(t, c) for t in proj.tracks for c in t.clips if c.id in self.ctx.selected_clips]
         if not clips:
             return
         base = min(c.start for _, c in clips)
-        self.ctx.clipboard = [{"track": t.id, "clip": c.to_dict(), "rel": c.start - base} for t, c in clips]
+        # What the clips play goes along: cutting the last clip of a pattern removes the pattern from the project,
+        # and another project has neither the pattern nor the sample, nor perhaps the track with its instrument.
+        ids = {c.pattern_id if isinstance(c, MidiClip) else c.sample_id for _, c in clips}
+        instruments = {t.id: t.instrument.to_dict() for t, _ in clips
+                       if t.instrument and t.instrument.kind in INSTRUMENT_KINDS}
+        ids.update(sample for d in instruments.values() for sample in d["data"].values())
+        content = {i: x.to_dict() for i in ids if (x := proj.patterns.get(i) or proj.samples.get(i))}
+        self.ctx.clipboard = [{"track": t.id, "name": t.name, "clip": c.to_dict(), "rel": c.start - base,
+                               "instrument": instruments.get(t.id), "content": content,
+                               "project": self.ctx.doc.serial} for t, c in clips]
 
     def cut(self) -> None:
         self.copy()
         self.delete_selection()
 
     def paste(self, at: float | None = None) -> None:
+        """Clips go back to the tracks they came from, the clips of a single track to the selected one if it can hold
+        them. Where such a track is missing (another project), a new one is added."""
         if not self.ctx.clipboard:
             return
         from grooveborn.core.model import clip_from_dict
 
         at = self.ctx.engine.beat() if at is None else at
         at = snap_floor(at, self.ctx.snap) if self.ctx.snap else at
-        proj = self.project
-        sel_t = proj.track(self.ctx.selected_track)
-        first_track = self.ctx.clipboard[0]["track"]
+        proj, doc, items = self.project, self.ctx.doc, self.ctx.clipboard
+        elsewhere = items[0]["project"] != doc.serial
+        alone = len({item["track"] for item in items}) == 1
+        targets: dict[tuple[str, str], Track] = {}
+        renamed: dict[str, str] = {}
         new_ids = set()
-        with self.ctx.doc.edit(tr("menu.paste"), "content"):
-            for item in self.ctx.clipboard:
+        with doc.edit(tr("menu.paste"), "content"):
+            for item in items:
                 c = clip_from_dict(dict(item["clip"]))
                 c.id = new_id()
                 c.start = at + item["rel"]
-                t = proj.track(item["track"])
-                if sel_t and item["track"] == first_track:
-                    t = sel_t
-                want = INSTRUMENT if isinstance(c, MidiClip) else AUDIO
-                if not t or t.kind != want:
-                    t = proj.track(item["track"])
-                if not t or t.kind != want or (isinstance(c, MidiClip) and c.pattern_id not in proj.patterns):
+                if not self._restore_content(c, item["content"], renamed if elsewhere else None):
                     continue
-                t.clips.append(c)
+                want = INSTRUMENT if isinstance(c, MidiClip) else AUDIO
+                key = (item["track"], want)
+                if key not in targets:
+                    choices = (proj.track(self.ctx.selected_track) if alone else None, proj.track(item["track"]))
+                    targets[key] = next((t for t in choices if t and t.kind == want), None) or self._new_track(item, want)
+                targets[key].clips.append(c)
                 new_ids.add(c.id)
         self.ctx.select_clips(new_ids)
+
+    def _new_track(self, item: dict, kind: str) -> Track:
+        """A track for pasted clips whose own isn't here: with its name, and its built-in instrument and sounds."""
+        t = self.ctx.doc.add_track(kind, name=item["name"])
+        if kind == INSTRUMENT and item["instrument"]:
+            t.instrument = Device.from_dict({**item["instrument"], "id": new_id()})
+            samples, content = self.project.samples, item["content"]
+            samples.update({i: Sample(**content[i]) for i in t.instrument.data.values() if i in content and i not in samples})
+        return t
+
+    def _restore_content(self, c, content: dict[str, dict], renamed: dict[str, str] | None) -> bool:
+        """Bring the pattern or sample a pasted clip plays into the project if it isn't there. False: a MIDI clip
+        without a pattern, which can't be pasted. `renamed` (old id -> new id) is given in another project: its pattern
+        with the same id is another version of the song and may hold other notes, so the clip gets its own."""
+        proj = self.project
+        if not isinstance(c, MidiClip):
+            if c.sample_id not in proj.samples and c.sample_id in content:
+                proj.samples[c.sample_id] = Sample(**content[c.sample_id])
+            return True
+        notes = content.get(c.pattern_id)
+        if renamed is not None and notes:
+            if c.pattern_id not in renamed:
+                pattern = Pattern.from_dict({**notes, "id": new_id()})
+                renamed[c.pattern_id] = pattern.id
+                proj.patterns[pattern.id] = pattern
+            c.pattern_id = renamed[c.pattern_id]
+        elif c.pattern_id not in proj.patterns and notes:
+            proj.patterns[c.pattern_id] = Pattern.from_dict(notes)
+        return c.pattern_id in proj.patterns
 
     def split_at_playhead(self) -> None:
         beat = self.ctx.engine.beat()

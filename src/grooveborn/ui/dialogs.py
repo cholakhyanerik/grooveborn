@@ -249,6 +249,8 @@ class RenderWorker(QThread):
                 sf.write(str(path), audio, o["sr"], subtype=subtype, format=fmt)
                 written.append(str(path))
             self.done.emit("", written)
+        except MemoryError:
+            self.done.emit(tr("msg.no_memory"), [])
         except Exception as exc:
             self.done.emit(f"{type(exc).__name__}: {exc}", [])
 
