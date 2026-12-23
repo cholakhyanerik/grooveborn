@@ -29,6 +29,10 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 - **A selected strip still gets its colour from a style sheet.** *Why:* painting it by hand would save 3 ms at each selection
   of a track. The devices panel takes more, and has a card (GB-35).
 - **Store pictures not rendered again.** *Why:* GB-4 does that right before the submission.
+- **The tag comes after the green CI run, not before it** (`finish-task`). *Why:* Ubuntu's wider font broke one of the new
+  tests. A tag can't be moved, so 0.1.9 would have stayed on a red commit.
+- **One manual run on all three systems, on a temporary branch.** *Why:* the new tests depend on fonts, focus and menus, and a
+  push doesn't run macOS (rule 11).
 - **Version 0.1.9 (patch).** *Why:* speed and fixes, no new feature.
 
 ## 2026-12-23 (GB-8)

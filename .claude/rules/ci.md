@@ -34,6 +34,11 @@ paths:
   private vulnerability reporting (`SECURITY.md`).
 
 ## Pitfalls
+- A manual run on `main` cancels the push run that is going on there (`concurrency`), and the session report then says
+  "cancelled". Start it on a temporary branch: `git push -u origin ci-<task>`, `gh workflow run ci.yml --ref ci-<task>`,
+  and delete the branch afterwards. Worth it when new tests depend on the system (fonts, focus, menus, speed): pushes
+  don't run macOS.
+- A macOS job can end as "not acquired by Runner": GitHub had no machine free, which says nothing about the code.
 - `astral-sh/setup-uv` no longer publishes moving major tags (`v10`): always pin an exact release.
 - Linux runners need `libportaudio2 libegl1 libxkbcommon0 libgl1` for sounddevice and headless Qt.
 - A pushed tag runs the workflow file *of the tagged commit*: `v0.1.0` still has the old "every push"

@@ -31,10 +31,10 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
    Message: `GB-<id>: <imperative summary>` (or `fix:` / `chore:` / `docs:` without a card), a short
    body with the why, and the attribution trailer the harness specifies. Write the message with a
    heredoc (`git commit -F - <<'EOF'`). "LF will be replaced by CRLF" warnings are harmless.
-10. **Push and tag.** `git push`. Rejected? `git pull --rebase`, then push again. Never force-push.
-    Then `git tag vX.Y.Z` (the new version) and `git push origin vX.Y.Z`; a tag never moves once pushed.
-    If CI ran, check it once: `gh run watch <id> --exit-status`. Red: fix it now (rule 6) and ship
-    the fix the same way, as the next patch version.
+10. **Push, check CI, tag.** `git push`. Rejected? `git pull --rebase`, then push again. Never force-push.
+    If CI runs, wait for it once: `gh run watch <id> --exit-status`. Red: fix it now (rule 6) and push the fix;
+    it still belongs to this version. When it is green, `git tag vX.Y.Z` (the new version) and
+    `git push origin vX.Y.Z`: a tag never moves once pushed, so it comes last.
     **Website:** if `web/public/` or `web/wrangler.json` changed, deploy it now and check the live headers
     (`.claude/rules/web.md`): the policy must change online before the release it describes.
 11. **Store.** If the app itself changed and the change is worth a Store update, follow `store-release`
