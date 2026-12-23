@@ -33,6 +33,8 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
   tests. A tag can't be moved, so 0.1.9 would have stayed on a red commit.
 - **One manual run on all three systems, on a temporary branch.** *Why:* the new tests depend on fonts, focus and menus, and a
   push doesn't run macOS (rule 11).
+- **0.1.9 is tagged without a macOS run.** *Why:* GitHub had no free macOS machine, twice for 15 minutes, and no macOS build
+  is published yet (GB-21). Windows and Ubuntu were green. GB-37 makes up for it.
 - **Version 0.1.9 (patch).** *Why:* speed and fixes, no new feature.
 
 ## 2026-12-23 (GB-8)
