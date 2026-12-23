@@ -589,7 +589,8 @@ def test_a_drag_ends_when_its_release_goes_elsewhere(other_project, window, what
     active: list = []
     QTimer.singleShot(0, release_and_close)
     other.exec()
-    assert active == [by == "menu"]
+    if by != "menu" or sys.platform != "darwin":  # there, Qt makes the menu the active window
+        assert active == [by == "menu"]
     if by != "system dialog":
         w._tick()
     assert not held() and piano._preview_pitch is None
