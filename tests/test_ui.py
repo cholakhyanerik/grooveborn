@@ -477,7 +477,7 @@ def test_an_ampersand_in_a_name_is_shown(other_project, window, tmp_path):
 
     w, app = other_project, window[1]
     w.tabs.setCurrentWidget(w.mixer)
-    t = w.doc.add_track("instrument", "synth", "Drums & Bass")
+    t = w.doc.add_track("instrument", "synth", "R&B")  # short: with a wide font a long name ends in "…"
     device = plugin_device(PluginInfo("clap", "/nowhere/x.clap", "com.example.eq", "EQ & Co", "", False), "effect")
     device.data["pinfo"] = json.dumps([[1, "Dry & Wet", 0.0, 1.0, 0.5, 0, 1]])
     w.doc.insert_device(t.id, device)
@@ -492,7 +492,7 @@ def test_an_ampersand_in_a_name_is_shown(other_project, window, tmp_path):
         return [shown(a.text()) for a in menu.actions()] + subs
 
     button = w.mixer.strips[t.id].name
-    assert shown(button.text()) == "Drums & Bass" and button.shortcut().isEmpty()
+    assert shown(button.text()) == "R&B" and button.shortcut().isEmpty()
     assert shown(w.devices.switches[0][0].text()) == "EQ & Co  ·  CLAP"
     menu = QMenu()
     w.arrangement._fill_automation_menu(menu, t)

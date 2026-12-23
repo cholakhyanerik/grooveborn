@@ -2,7 +2,6 @@
 
 import random
 import re
-import sys
 
 import pytest
 
@@ -384,7 +383,7 @@ def test_a_menu_is_freed_when_it_closes(mixer):
 def test_a_strip_shows_its_texts_in_every_language(mixer, lang):
     """The Armenian word for pan was cut at the strip's edge, a long name showed only its middle, and one effect with a
     long name put a scroll bar over the second."""
-    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtGui import QFontInfo, QFontMetrics
     from PySide6.QtWidgets import QApplication
 
     from grooveborn import i18n
@@ -405,7 +404,7 @@ def test_a_strip_shows_its_texts_in_every_language(mixer, lang):
             assert s.rect().adjusted(4, 4, -4, -4).contains(s.pan.geometry())
             assert not s.inserts.horizontalScrollBar().isVisible()  # the rows end in "…" instead
             assert all(s.inserts.visualItemRect(it).width() <= s.inserts.viewport().width() for it in s._items)
-        if sys.platform == "win32":  # with the font of the design; others may end in "…"
+        if QFontInfo(panel.font()).family() == "Segoe UI":  # the design's font; with a wider one it may end in "…"
             small = panel.font()
             small.setPointSizeF(7.5)
             assert QFontMetrics(small).horizontalAdvance(i18n.tr("p.pan")) <= panel.master.pan.width()

@@ -12,6 +12,8 @@ paths:
 - UI tests run headless: `tests/conftest.py` sets `QT_QPA_PLATFORM=offscreen`, and on Windows and macOS points
   `QT_QPA_FONTDIR` at the system fonts: without fonts, text widths (and every layout check) are wrong. Each UI test file
   has its own `QSettings` path, so the user's settings are never touched.
+- Ubuntu's font is wider than Segoe UI, so a name that fits here ends in "…" there: use short names in tests, or ask only
+  for the beginning. To try it on Windows, point `QT_QPA_FONTDIR` at a folder with only `verdana*.ttf`: just as wide.
 - A panel that can live without the window gets its own file and fixture (`test_mixer.py`): it is quicker, and its edits
   don't pile up in the shared `window`.
 - Widgets that are updated instead of built anew: after random edits compare them with new ones, and with the project
