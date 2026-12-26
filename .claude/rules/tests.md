@@ -1,6 +1,8 @@
 ---
 paths:
   - "tests/**"
+trigger: model_decision
+description: "Read before you open or change tests/**: Tests (rule 4)"
 ---
 
 # Tests (rule 4)
@@ -38,6 +40,7 @@ paths:
 - Hostile files: `test_validate.py` puts every hostile value in every place of `full_project()`; what opens must play,
   save and open again. Add new keys and kinds to `full_project()`, not a test per value.
 - Repo rules are tests too: `test_i18n.py` (three languages), `test_packaging.py` (versions),
-  `test_claude_md.py` (CLAUDE.md size and rules files), `test_claude_hooks.py` (the guard hook),
+  `test_claude_md.py` (size of the instruction files, rules files), `test_claude_hooks.py` (the hooks),
+  `test_shared_setup.py` (Claude and Gemini share one setup: the sync, Antigravity's files and hooks),
   `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking),
   `test_snap.py` (the screenshot tool leaves nothing behind).

@@ -3,6 +3,39 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-27 (one setup for Claude and Gemini)
+
+- **One real file for everything, in `.claude/`; `.agents/` only points there.** *Why:* the owner wants what one of them
+  changes to be there for the other, and two copies could differ. Antigravity can load rules and skills from any folder of
+  the repo, Claude Code can't. So there is no `.agents/rules/` folder, although the request named one.
+- **CLAUDE.md, GEMINI.md and AGENTS.md hold the same text, and a hook copies the edited one.** *Why:* the request wants all
+  points in each of them, without differences, and no imports.
+- **Gemini reads that text twice, 4,650 tokens more in every session.** *Why:* Antigravity loads GEMINI.md and AGENTS.md and
+  has no way to leave one out (tried). GB-38 looks again when it changes.
+- **Gemini gets the rules files by a description, not by file patterns.** *Why:* tried with the real program: a rule with
+  `trigger: glob` never arrived, with five patterns, after reading, editing and naming a file. The description is made
+  from `paths:`.
+- **The shared memory is the folder that Claude Code has anyway.** *Why:* nothing to set up, and it stays private, outside
+  the public repo. A folder in the repo would need other settings for Claude Code on every computer. Antigravity may ask
+  the owner before Gemini opens files there; no hook answers for the owner.
+- **Two different edits of the instruction files are reported, not merged.** *Why:* a wrong guess would delete rules.
+- **For Gemini the guard reads the list of forbidden files from `.claude/settings.json`.** *Why:* one list. A repo can't set
+  permissions in Antigravity.
+- **A guard that fails asks the owner in Antigravity, every time.** *Why:* there an error means "go on", unlike a refusal.
+- **An agent without the hooks doesn't commit or push.** *Why:* nothing looks for secrets then, and the repo is public. It
+  notices by the missing session report.
+- **A push is a call of its own; together with a commit it is blocked.** *Why:* the guard looks at a call before it runs,
+  when that commit doesn't exist yet. In the review, several such lines got a private text out, each past another check.
+- **The holes that the reviews found in the guard were fixed now, although most of them were there before** (rule 6). A
+  check by git itself and one of the commands' output became cards (GB-39, GB-40). *Why:* they are new parts, and git's
+  setting would also change the owner's own pushes.
+- **The new guard was compared with the old one on the 3,121 shell commands of this project's sessions,** without the scan
+  of files and commits. *Why:* a guard that blocks normal work gets switched off. The only other verdicts: 24 calls that
+  commit and push at once.
+- **Tried with the real Gemini, in copies of the repo. What the reviews changed afterwards is covered by tests only.**
+  *Why:* the documentation says that `glob` works, so it needed a try; but the real program costs quota.
+- **Version 0.1.10 (patch), no Store update.** *Why:* the app is the same.
+
 ## 2026-12-24 (GB-32)
 
 - **GB-1 skipped again (no browser tool); GB-32 taken.** *Why:* rule 12; GB-2 and GB-4 still wait on GB-1.

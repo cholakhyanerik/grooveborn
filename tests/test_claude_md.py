@@ -1,4 +1,4 @@
-"""CLAUDE.md stays short, and its details live in path-scoped .claude/rules/ files (CLAUDE.md rule 17)."""
+"""CLAUDE.md, GEMINI.md and AGENTS.md stay short; the details live in path-scoped .claude/rules/ files (rule 17)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import pytest
 
 ROOT = Path(__file__).parents[1]
 CLAUDE_MD = ROOT / "CLAUDE.md"
+INSTRUCTIONS = [CLAUDE_MD, ROOT / "GEMINI.md", ROOT / "AGENTS.md"]
 RULES = sorted((ROOT / ".claude" / "rules").glob("*.md"))
 AGENTS = sorted((ROOT / ".claude" / "agents").glob("*.md"))
 MAX_LINES = 400
@@ -53,21 +54,25 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
-def test_claude_md_is_short():
-    lines = len(read(CLAUDE_MD).splitlines())
-    assert lines <= MAX_LINES, f"CLAUDE.md has {lines} lines (limit {MAX_LINES}): move details to .claude/rules/"
+@pytest.mark.parametrize("file", INSTRUCTIONS, ids=lambda p: p.name)
+def test_instruction_file_is_short(file):
+    lines = len(read(file).splitlines())
+    assert lines <= MAX_LINES, f"{file.name} has {lines} lines (limit {MAX_LINES}): move details to .claude/rules/"
 
 
-def test_claude_md_has_no_imports():
-    # Claude Code expands `@path` everywhere except inside code blocks and code spans.
-    text = re.sub(r"```.*?```", "", read(CLAUDE_MD), flags=re.DOTALL)
+@pytest.mark.parametrize("file", INSTRUCTIONS, ids=lambda p: p.name)
+def test_instruction_file_has_no_imports(file):
+    # Claude Code expands `@path`, Antigravity `@[label](path)`, everywhere except inside code blocks and code spans.
+    text = re.sub(r"```.*?```", "", read(file), flags=re.DOTALL)
     text = re.sub(r"`[^`\n]*`", "", text)
-    assert not re.findall(r"(?<!\S)@[\w~./\\-]+", text), "an @import loads at startup: use .claude/rules/"
+    assert not re.findall(r"(?<!\S)@(?:\[|[\w~./\\-]+)", text), "an @import loads at startup: use .claude/rules/"
 
 
-def test_claude_md_keeps_all_owner_rules():
-    numbers = {int(n) for n in re.findall(r"^(\d+)\. \*\*", read(CLAUDE_MD), re.MULTILINE)}
-    assert set(range(1, 19)) <= numbers, f"CLAUDE.md must keep rules 1-18, missing {set(range(1, 19)) - numbers}"
+@pytest.mark.parametrize("file", INSTRUCTIONS, ids=lambda p: p.name)
+def test_instruction_file_keeps_all_owner_rules(file):
+    numbers = [int(n) for n in re.findall(r"^(\d+)\. \*\*", read(file), re.MULTILINE)]
+    assert numbers == list(range(1, len(numbers) + 1)), f"{file.name}: the owner's rules must keep their numbers"
+    assert len(numbers) >= 19, f"{file.name} must keep all of the owner's rules, 1-19"
 
 
 def test_rules_files_exist():

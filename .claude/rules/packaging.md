@@ -6,6 +6,8 @@ paths:
   - "uv.lock"
   - ".python-version"
   - "src/grooveborn/__init__.py"
+trigger: model_decision
+description: "Read before you open or change packaging/**, store/**, pyproject.toml, uv.lock, .python-version, src/grooveborn/__init__.py: Versions, builds and the Microsoft Store (rules 1, 2, 7, 18)"
 ---
 
 # Versions, builds and the Microsoft Store (rules 1, 2, 7, 18)

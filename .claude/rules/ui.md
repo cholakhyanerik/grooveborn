@@ -3,6 +3,8 @@ paths:
   - "src/grooveborn/ui/**"
   - "src/grooveborn/app.py"
   - "tests/test_ui.py"
+trigger: model_decision
+description: "Read before you open or change src/grooveborn/ui/**, src/grooveborn/app.py, tests/test_ui.py: User interface (rules 3, 14, 15)"
 ---
 
 # User interface (rules 3, 14, 15)

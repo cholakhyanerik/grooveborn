@@ -2,6 +2,8 @@
 paths:
   - "web/**"
   - "tests/test_web.py"
+trigger: model_decision
+description: "Read before you open or change web/**, tests/test_web.py: The website (`web/`, rule 16)"
 ---
 
 # The website (`web/`, rule 16)

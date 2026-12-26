@@ -1,2 +1,8 @@
 # The website is deployed from whichever checkout runs Wrangler: keep its files byte-identical everywhere.
 web/** text=auto eol=lf
+# Claude Code and Antigravity read these files; the three instruction files hold the same bytes.
+CLAUDE.md text eol=lf
+GEMINI.md text eol=lf
+AGENTS.md text eol=lf
+.claude/** text=auto eol=lf
+.agents/** text=auto eol=lf

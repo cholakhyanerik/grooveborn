@@ -5,6 +5,8 @@ paths:
   - "tests/test_block_time.py"
   - "tests/test_plugins.py"
   - "tests/mock_plugins.py"
+trigger: model_decision
+description: "Read before you open or change src/grooveborn/audio/**, tests/test_engine.py, tests/test_block_time.py, tests/test_plugins.py, tests/mock_plugins.py: Audio engine, DSP and plug-ins (rules 3, 4, 9)"
 ---
 
 # Audio engine, DSP and plug-ins (rules 3, 4, 9)

@@ -2,12 +2,13 @@
 
 - Python: `.python-version` vs the newest stable CPython installed on the system (rule 1).
 - Dependencies: outdated direct dependencies and known vulnerabilities (rules 2, 9); the uv tool itself.
-- CLAUDE.md size (rule 17).
+- The instruction files' size (rule 17), and that Claude and Gemini share one setup.
 - Leftovers: uncommitted files and unpushed commits (rules 8, 10).
 - CI: the last workflow run (rule 11).
 - TASKS.md: the card in progress and the next cards (rule 5).
 
-Lines that need work start with `ACTION`. Checks that need the network stay quiet when offline.
+Lines that need work start with `ACTION`. Checks that need the network stay quiet when offline. Antigravity gives Gemini
+the same report through `antigravity_hooks.py`.
 """
 
 from __future__ import annotations
@@ -17,11 +18,16 @@ import re
 import subprocess
 import sys
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))  # `python -I` leaves the script's folder out
+lazy import sync_agents  # lazy: the other checks must run even if it is broken
+
 ROOT = Path(__file__).resolve().parents[2]
 CLAUDE_MD_LIMIT = 400
+SLOW = 60  # seconds for a check that needs the network; the hook has 90, and what comes later is lost
 
 
 def run(*args: str, timeout: float = 40) -> tuple[int, str]:
@@ -57,24 +63,26 @@ def python_status() -> str:
     return f"Python: {pinned} (matches the system)"
 
 
-def deps_status() -> list[str]:
-    lines: list[str] = []
-    code, out = run("uv", "tree", "--outdated", "--depth", "1", "--all-groups", timeout=60)
-    if code == 0:
-        behind = [
-            f"{m.group(1)} {m.group(2)} → {m.group(3)}"
-            for m in re.finditer(r"── (\S+) v(\S+).*?\(latest: v?([^)]+)\)", out)
-        ]
-        if behind:
-            lines.append("ACTION (rule 2): outdated dependencies: " + ", ".join(behind) + ". Run update-deps.")
-        else:
-            lines.append("Dependencies: all direct dependencies are current")
-    code, out = run("uv", "audit", "--preview-features", "audit-command", timeout=60)
+def deps_status() -> str:
+    code, out = run("uv", "tree", "--outdated", "--depth", "1", "--all-groups", timeout=SLOW)
+    if code != 0:
+        return ""
+    behind = [
+        f"{m.group(1)} {m.group(2)} → {m.group(3)}"
+        for m in re.finditer(r"── (\S+) v(\S+).*?\(latest: v?([^)]+)\)", out)
+    ]
+    if behind:
+        return "ACTION (rule 2): outdated dependencies: " + ", ".join(behind) + ". Run update-deps."
+    return "Dependencies: all direct dependencies are current"
+
+
+def audit_status() -> str:
+    code, out = run("uv", "audit", "--preview-features", "audit-command", timeout=SLOW)
     if code == 0 and "no known vulnerabilities" in out:
-        lines.append("Audit: no known vulnerabilities")
-    elif code > 0:
-        lines.append("ACTION (rule 9): `uv audit` reports problems:\n" + "\n".join(out.splitlines()[-8:]))
-    return lines
+        return "Audit: no known vulnerabilities"
+    if code > 0:
+        return "ACTION (rule 9): `uv audit` reports problems:\n" + "\n".join(out.splitlines()[-8:])
+    return ""
 
 
 def uv_status() -> str:
@@ -103,7 +111,8 @@ def git_status() -> list[str]:
 
 
 def ci_status() -> str:
-    code, out = run("gh", "run", "list", "--workflow", "ci.yml", "--limit", "1",
+    # Only pushes: the title of a pull request can come from anybody, and this text goes to the agent.
+    code, out = run("gh", "run", "list", "--workflow", "ci.yml", "--event", "push", "--limit", "1",
                     "--json", "workflowName,status,conclusion,displayTitle", timeout=20)
     if code != 0 or not out.startswith("["):
         return ""
@@ -123,6 +132,16 @@ def claude_md_status() -> str:
     return f"CLAUDE.md: {lines} lines"
 
 
+def shared_setup_status() -> str:
+    """Edits made without the hooks (an editor, a shell) reach the other program only through a sync."""
+    found = sync_agents.sync(ROOT, dry=True)
+    what = [*found.problems, *([f"out of step: {', '.join(found.changed)}"] if found.changed else [])]
+    if not what:
+        return ""
+    return (f"ACTION (one setup for Claude and Gemini): {'; '.join(what)}. Run `{sync_agents.COMMAND}` and read what "
+            "it changed (`git diff`).")
+
+
 def tasks_status() -> list[str]:
     try:
         text = (ROOT / "TASKS.md").read_text(encoding="utf-8")
@@ -137,16 +156,25 @@ def tasks_status() -> list[str]:
     return lines or ["TASKS.md: no cards in To Do"]
 
 
+def attempt(check: Callable[[], str | list[str]]) -> list[str]:
+    """The lines of one check. One that fails says so, and doesn't take the others with it."""
+    try:
+        found = check()
+    except Exception as exc:  # noqa: BLE001 - whatever it is, the agent has to hear of it
+        return [f"ACTION: {check.__name__}() in session_start.py failed ({type(exc).__name__}: {exc}). Repair it."]
+    return [found] if isinstance(found, str) else found
+
+
+def report() -> str:
+    checks = (python_status, deps_status, audit_status, uv_status, claude_md_status, shared_setup_status, git_status,
+              ci_status, tasks_status)
+    with ThreadPoolExecutor(max_workers=len(checks)) as pool:
+        lines = [line for found in pool.map(attempt, checks) for line in found if line]
+    return "\n".join(["Grooveborn session check (.claude/hooks/session_start.py):", *(f"- {line}" for line in lines)])
+
+
 def main() -> int:
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        python = pool.submit(python_status)
-        deps = pool.submit(deps_status)
-        uv = pool.submit(uv_status)
-        ci = pool.submit(ci_status)
-        report = [python.result(), *deps.result(), uv.result(), claude_md_status(), *git_status(), ci.result(),
-                  *tasks_status()]
-    print("Grooveborn session check (.claude/hooks/session_start.py):")
-    print("\n".join(f"- {line}" for line in report if line))
+    print(report())
     return 0
 
 

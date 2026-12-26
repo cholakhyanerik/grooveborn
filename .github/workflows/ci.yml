@@ -7,11 +7,11 @@ on:
     paths: &code-paths
       - "src/**"
       - "tests/**"
-      - ".claude/hooks/**" # tests/test_claude_hooks.py
-      - ".claude/rules/**" # tests/test_claude_md.py
-      - ".claude/agents/**" # tests/test_claude_md.py
-      - ".claude/skills/run-app/**" # tests/test_snap.py
-      - "CLAUDE.md" # tests/test_claude_md.py
+      - ".claude/**" # tests/test_claude_hooks.py, test_claude_md.py, test_shared_setup.py, test_snap.py
+      - ".agents/**" # tests/test_shared_setup.py
+      - "CLAUDE.md" # tests/test_claude_md.py, test_shared_setup.py
+      - "GEMINI.md"
+      - "AGENTS.md"
       - "pyproject.toml"
       - "uv.lock"
       - ".python-version"

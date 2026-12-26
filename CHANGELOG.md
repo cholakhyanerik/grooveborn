@@ -4,6 +4,28 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.10] - 2026-12-27
+
+Nothing changes in the app itself.
+
+### Security
+- The guard hook checks what really goes out. A secret or private detail could get past it when one call committed and
+  pushed, in a folder or pattern given to `git add`, in PowerShell blocks (`if ($?) { … }`), message files and tags, and
+  in pushes of another branch. A push is now a call of its own, so the guard sees the finished commits.
+- It also keeps files with secrets away from commands that would print them, such as `cat .env`.
+- The session report shows only CI runs of pushes. The title of a pull request can be written by anybody, and the report
+  goes to the agent.
+
+### Developer
+- Claude Code and Gemini (Google Antigravity) work with one setup, so either can go on where the other stopped:
+  - `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` hold the same text. A hook copies an edit of one to the other two.
+  - Gemini gets the same rules, skills and subagents as Claude Code, and the same memory of the project.
+  - The same hooks check Gemini's commands, its edits and the end of its turns.
+- New rule 19: Python best practices, with the details in `.claude/rules/python.md`.
+- The Stop hook runs the tests, too, when a single file in `.claude/` is the only change (it misread the file's name), and
+  Claude Code no longer ignores a failed test whose output has "No such file" in it.
+- A hook whose check fails says so. The session report can't outlast its hook any more.
+
 ## [0.1.9] - 2026-12-24
 
 ### Fixed
@@ -295,6 +317,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.10]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.6...v0.1.7

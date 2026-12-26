@@ -8,7 +8,7 @@ argument-hint: "[GB-id]"
 
 1. Read the SessionStart report. Any `ACTION` line comes first: a red CI run, a newer Python or
    outdated dependencies (`update-deps`), unshipped work from an earlier session.
-2. Read `TASKS.md`. Take `$ARGUMENTS` if given; otherwise the first card in **To Do** whose
+2. Read `TASKS.md`. Take the card or the work named with the command, if any; otherwise the first card in **To Do** whose
    `depends on` cards are all done (gone from the board). If To Do is empty, pull the top Backlog card.
 3. If the card is bigger than `S` (about two hours), split it into `XS`/`S` cards with new ids first
    (the next free id is in the board's header) and take the first of them.

@@ -78,8 +78,9 @@ src/grooveborn/
 packaging/   PyInstaller spec, MSIX manifest + build script, icons
 store/       Microsoft Store listing texts and screenshots
 web/         privacy-policy website (Cloudflare Workers static assets)
-tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, packaging, website, Claude tooling)
-.claude/     Claude Code agents, skills, hooks and path-scoped rules
+tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, packaging, website, AI tooling)
+.claude/     rules, skills, subagents and hooks for the AI agents that work on the code
+.agents/     shows Gemini (Google Antigravity) the way to them
 ```
 
 ### How it works
@@ -110,8 +111,11 @@ downloads. Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 
-* Rules for contributors and Claude Code: [CLAUDE.md](CLAUDE.md) (details in `.claude/rules/`).
-* Claude Code agents, skills and hooks live in `.claude/`; decisions are logged in [DECISIONS.md](DECISIONS.md).
+* Rules for contributors and AI agents: [CLAUDE.md](CLAUDE.md), the same text in [GEMINI.md](GEMINI.md) and
+  [AGENTS.md](AGENTS.md); details in `.claude/rules/`.
+* Claude Code and Gemini share one setup: edit in `.claude/`, the hooks do the rest. If you use both, Gemini also gets the
+  index of your own Claude Code notes about this project.
+* Decisions are logged in [DECISIONS.md](DECISIONS.md).
 * Security reports: [SECURITY.md](SECURITY.md).
 
 ## Support

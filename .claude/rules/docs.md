@@ -6,6 +6,8 @@ paths:
   - "DECISIONS.md"
   - "SECURITY.md"
   - "THIRD_PARTY_NOTICES.md"
+trigger: model_decision
+description: "Read before you open or change README.md, CHANGELOG.md, TASKS.md, DECISIONS.md, SECURITY.md, THIRD_PARTY_NOTICES.md: Project documents (rules 5, 7, 12, 17)"
 ---
 
 # Project documents (rules 5, 7, 12, 17)

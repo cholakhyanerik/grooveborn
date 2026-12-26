@@ -25,13 +25,16 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
 6. **README.md** for user-visible changes: features, shortcuts, commands, layout. Short lists only.
 7. **CLAUDE.md and `.claude/rules/`** (rule 17). Record what the task taught; remove what became false.
    Details, features and pitfalls go into the matching rules file (new file: add `paths:` and a row in
-   CLAUDE.md's table). CLAUDE.md itself changes only for a rule, the architecture or a pointer.
+   CLAUDE.md's table). CLAUDE.md itself changes only for a rule, the architecture or a pointer. Its text is in
+   GEMINI.md and AGENTS.md, too (a hook copies it): commit all three, and what changed in `.agents/`.
 8. **DECISIONS.md.** Every decision taken without asking: date, decision, why.
 9. **Commit.** Stage explicit paths (`git add <files>`; never secrets, the guard hook scans them).
    Message: `GB-<id>: <imperative summary>` (or `fix:` / `chore:` / `docs:` without a card), a short
-   body with the why, and the attribution trailer the harness specifies. Write the message with a
-   heredoc (`git commit -F - <<'EOF'`). "LF will be replaced by CRLF" warnings are harmless.
-10. **Push, check CI, tag.** `git push`. Rejected? `git pull --rebase`, then push again. Never force-push.
+   body with the why, and the attribution trailer, if the harness specifies one. Write the message with a
+   heredoc (`git commit -F - <<'EOF'`); in PowerShell put it into a file outside the repo and use `git commit -F <file>`.
+   "LF will be replaced by CRLF" warnings are harmless.
+10. **Push, check CI, tag.** `git push`, in a call of its own (the guard blocks it together with a commit). Rejected?
+    `git pull --rebase`, then push again. Never force-push.
     If CI runs, wait for it once: `gh run watch <id> --exit-status`. Red: fix it now (rule 6) and push the fix;
     it still belongs to this version. When it is green, `git tag vX.Y.Z` (the new version) and
     `git push origin vX.Y.Z`: a tag never moves once pushed, so it comes last.

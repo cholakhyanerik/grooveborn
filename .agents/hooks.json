@@ -1,0 +1,42 @@
+{
+  "grooveborn": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "uv run --no-project --no-config --quiet python -I ../.claude/hooks/antigravity_hooks.py session-start",
+        "timeout": 90
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|manage_task|send_command_input|read_file|view_file|grep_search|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --no-config --quiet python -I ../.claude/hooks/antigravity_hooks.py before-tool",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --no-config --quiet python -I ../.claude/hooks/antigravity_hooks.py after-edit",
+            "timeout": 150
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "uv run --no-project --no-config --quiet python -I ../.claude/hooks/antigravity_hooks.py stop",
+        "timeout": 300
+      }
+    ]
+  }
+}

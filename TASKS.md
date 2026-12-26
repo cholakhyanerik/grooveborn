@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-38
+**Next free id:** GB-41
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -112,7 +112,7 @@ sampler, audio clips or automation goes unnoticed, and so does a cheap one anywh
 
 ### GB-16 · Adopt ruff: safe automatic fixes
 `chore` · `P2` · `S` · QUALITY · depends on: —
-ruff 0.17 reports 97 findings with its default rules; lint isn't enforced yet.
+ruff 0.17 reports 103 findings with its default rules; lint isn't enforced yet.
 - [ ] `uv add --dev ruff`; `uv run ruff check --fix` (safe fixes only); review the diff; tests green
 
 ### GB-17 · Adopt ruff: the remaining findings by hand
@@ -153,6 +153,21 @@ the window stops for about 2 s at each step of a drag, and opening such a projec
 `security` · `P3` · `XS` · SEC · depends on: —
 - [ ] repo setting: allow only the actions the workflows use (by SHA) and GitHub's own; checked against
       Dependabot's runs; `ci.md` updated
+
+### GB-39 · Git itself refuses to push secrets
+`security` · `P2` · `S` · SEC · depends on: —
+The guard hook reads commands; a script or an unusual way to write one gets past it, and so does an agent without hooks.
+- [ ] a `pre-push` hook runs the guard's scan over the refs that git names on stdin, and refuses the push when the scan
+      finds something or fails
+- [ ] the session report has an `ACTION` until the clone uses it (`core.hooksPath`); pushes from VS Code still work
+- [ ] tests with a local remote: another branch, a tag, a new branch, a clean push
+
+### GB-40 · Nothing secret in what commands print
+`security` · `P3` · `S` · SEC · depends on: —
+A search through a folder also finds git-ignored files with secrets. The guard sees only the command, not its output.
+- [ ] tokens and private details are hidden in the output of commands and file reads, before the agent sees it
+      (`updatedToolOutput` in Claude Code, `overwriteResult` in Antigravity)
+- [ ] `git log` with the owner's commit address still works; the time that each command takes longer is measured
 
 ### GB-23 · Store: automated submission from a release
 `ci` · `P3` · `S` · STORE · depends on: GB-4
@@ -201,6 +216,12 @@ Nine strips fit into the window. The strip of a track that is added or selected 
 The Store screenshots show a cutoff automation lane on the Pad; the demo a new user opens has none.
 - [ ] `build_demo` adds the sweep from `snap.py`'s `PAD_SWEEP` (lane visible); `snap.py` stops adding its own
 - [ ] it sounds right in the demo (listen to a render); test that the demo has the lane; Store pictures rendered again
+
+### GB-38 · Gemini reads the rules only once
+`chore` · `P3` · `XS` · QUALITY · depends on: —
+Antigravity loads GEMINI.md and AGENTS.md, which hold the same text: 4,650 tokens too many in every session.
+- [ ] a newer Antigravity can leave one of them out (its changelog; in CLI 1.6.4 `exclude` in `rules.json` can't): done so,
+      and tried with one question; `antigravity.md` updated
 
 ### GB-33 · The test suite runs in parallel parts
 `test` · `P3` · `S` · QUALITY · depends on: —

@@ -3,6 +3,8 @@ paths:
   - "src/grooveborn/core/**"
   - "tests/test_core.py"
   - "tests/test_validate.py"
+trigger: model_decision
+description: "Read before you open or change src/grooveborn/core/**, tests/test_core.py, tests/test_validate.py: Core model, document and files (rules 3, 4, 9)"
 ---
 
 # Core model, document and files (rules 3, 4, 9)

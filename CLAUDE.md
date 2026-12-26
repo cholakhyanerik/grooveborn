@@ -1,7 +1,8 @@
-# CLAUDE.md: Grooveborn
+# Grooveborn: rules for every AI agent
 
-Instructions for Claude Code (and any contributor). This file loads into every session, so it holds only the owner's
-rules, the architecture and pointers (rule 17). `.claude/rules/*.md` hold the details and load with the files they list.
+One text in three files: `CLAUDE.md` (Claude Code), `GEMINI.md` (Gemini in Antigravity), `AGENTS.md` (other agents). Edit
+any of them; a hook copies it to the other two. It loads into every session, so it holds only the owner's rules, the
+architecture and pointers (rule 17). `.claude/rules/*.md` hold the details: read the ones for the files you touch.
 
 ## The project
 
@@ -11,6 +12,24 @@ audio + MIDI recording, mixer with effects, sends and automation, VST3/CLAP plug
 - **Platforms:** Windows first (Microsoft Store, MSIX); macOS and Linux must keep working.
 - **Repo:** public, `cholakhyanerik/grooveborn`. Licence: all rights reserved, source published to read (`LICENSE`).
 - **Owner:** Erik Cholakhyan. **Status:** 0.x; the road to 1.0 is in [TASKS.md](TASKS.md).
+
+## One setup for Claude and Gemini
+
+The owner switches between the two. What one of them learns or changes, the other must have at once:
+
+| What | The one real place | How Gemini gets it |
+|---|---|---|
+| Rules | `CLAUDE.md` = `GEMINI.md` = `AGENTS.md` | the same text |
+| Details | `.claude/rules/*.md` | `.agents/rules.json` points there |
+| Skills | `.claude/skills/<name>/SKILL.md` | `.agents/skills.json` points there |
+| Subagents | `.claude/agents/*.md` | `.agents/agents/*.md`, made from them |
+| Hooks | `.claude/hooks/*.py` | `.agents/hooks.json` runs the same checks |
+| Memory | Claude Code's folder for this project, outside the repo | the session hook gives the folder and its index |
+
+- Never put a rule, skill or subagent only into `.agents/`: Claude Code doesn't read that folder.
+- The hooks keep all this in step. After edits without them: `uv run --no-project python .claude/hooks/sync_agents.py`.
+- No session report at the start of a session? Then the hooks are off (Gemini: the folder isn't trusted yet), and nothing
+  checks for secrets. Say so, and don't commit or push. (Subagents never get a report.)
 
 ## Architecture
 
@@ -30,7 +49,8 @@ tests/          core, engine, block time, plug-in mocks, headless UI, i18n, pack
 packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
 store/          Microsoft Store listing (en/ru/hy), screenshots
 web/            the privacy-policy website (hy/ru/en): Cloudflare Workers static assets, Wrangler pinned
-.claude/        agents/, skills/, hooks/, rules/, settings.json        .github/  workflows/ci.yml, dependabot.yml
+.claude/        agents/, skills/, hooks/, rules/, settings.json        .agents/  how Antigravity finds them
+.github/        workflows/ci.yml, dependabot.yml
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md · THIRD_PARTY_NOTICES.md
 ```
 
@@ -81,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
    *Why:* any session can pick up exactly where the last one stopped.
 6. **Bugs are fixed now.** A bug or defect found during a task is fixed in the same session, never filed as a
    card. New features and improvements go to TASKS.md. *Why:* filed bugs pile up and ship to users.
-7. **After every task:** CHANGELOG entry, version bump, README update, and improve CLAUDE.md or the matching
+7. **After every task:** CHANGELOG entry, version bump, README update, and improve this file or the matching
    `.claude/rules/` file. All in **English** (`finish-task`). *Why:* the docs stay as current as the code.
 8. **Commit and push after every task, without asking** (`finish-task`). Never force-push.
    *Why:* finished work is never lost; force-pushing rewrites published history.
@@ -106,9 +126,9 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
     (don't ask them to do something by hand): do everything that needs doing yourself. If something is unclear,
     choose the most reasonable option, note it and why in [DECISIONS.md](DECISIONS.md), and carry on.
     *Why:* the owner wants work to move without them.
-13. **Use the project's subagents, skills and hooks** (tables below). Subagents run on the session's model and
-    effort: `model: inherit` and no `effort` field; keep it so for new agents (a hook and a test check it).
-    *Why:* they carry the project's checklists; a fixed model would silently differ from the session.
+13. **Use the project's subagents, skills and hooks** (tables below), in Claude and in Gemini. Subagents run on the
+    session's model and effort: `model: inherit` and no `effort` field; keep it so for new agents (a hook and a test
+    check it). *Why:* they carry the project's checklists; a fixed model would silently differ from the session.
 14. **Three languages by default: Armenian (hy), Russian (ru), English (en)** for everything the user sees:
     every string through `tr("key")` with the key in all three (`tests/test_i18n.py`), and the Store listing.
     *Why:* the users are Armenian- and Russian-speaking, and English opens the app to everyone else. `i18n.md`.
@@ -119,19 +139,23 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
     Cloudflare (Workers with static assets, R2, DNS, Registrar for domains) and lives in `web/` (`web.md`).
     The app itself still makes no network calls.
     *Why:* one provider for hosting, data and domains.
-17. **CLAUDE.md stays short:** about 200 lines, 400 at most.
+17. **This file stays short** (`CLAUDE.md` = `GEMINI.md` = `AGENTS.md`): about 200 lines, 400 at most.
     *Why:* it loads into every session in full; a long file eats context and its rules are followed worse.
     - Here: only these rules with the same numbers (what and why), the architecture and pointers.
     - Details (features, pitfalls of platforms and libraries, rules for one folder) go to `.claude/rules/*.md`
-      with `paths:` in the frontmatter. `paths:` is required: a rules file without it loads in every session.
+      with `paths:` in the frontmatter. `paths:` is required: a rules file without it loads in every session. The
+      trigger that Gemini needs is made from it.
     - No `@` imports: an imported file loads at startup and saves nothing.
     - History ("since version X, task N") goes to CHANGELOG and git.
     - A new feature or pitfall goes into the matching rules file, not here.
-    - `tests/test_claude_md.py` and the PostToolUse hook fail when CLAUDE.md is longer than 400 lines.
+    - `tests/test_claude_md.py` and the post-edit hook fail when one of the three is longer than 400 lines.
     - README is short lists too, without long paragraphs.
 18. **The Microsoft Store account exists.** The owner already publishes apps through Partner Center: never plan an
     account registration. Grooveborn reaches Store users as MSIX submissions with a higher version each time
     (`store-release`, `packaging.md`). *Why:* the Store is the main channel to users.
+19. **Python best practices, always:** typed, idiomatic Python 3.15; small functions with one job; dataclasses, `pathlib`
+    and context managers; specific exceptions; no dead or copied code; no new lint findings. Details: `python.md`.
+    *Why:* several people and AIs change this code; it stays correct only if each of them can read it at once.
 
 ## How a task runs
 
@@ -140,9 +164,11 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 2. Implement, following the matching `.claude/rules/` files. `test-engineer` for tests, `translator` for text,
    `add-device` for effects/instruments, `run-app` to look at the UI, `perf-auditor` for hot paths.
 3. `finish-task`: verify → `code-reviewer` (+ `security-auditor` / `perf-auditor` when relevant) → TASKS.md →
-   version → CHANGELOG → README → CLAUDE.md / rules → DECISIONS.md → commit → push → CI → `cleanup` → report.
+   version → CHANGELOG → README → this file / rules → DECISIONS.md → commit → push → CI → `cleanup` → report.
 
 ## Where the details are
+
+Claude Code loads a rules file when it reads a file that `paths:` lists. Gemini sees their list and reads them itself.
 
 | Rules file (`.claude/rules/`) | Loads with | What is in it |
 |---|---|---|
@@ -157,8 +183,9 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 | `web.md` | `web/**`, `test_web.py` | the Cloudflare site, Wrangler, page rules, keeping the privacy policy true |
 | `docs.md` | README, CHANGELOG, TASKS, DECISIONS, SECURITY, notices | formats of the project documents |
 | `claude-tooling.md` | `.claude/**`, `CLAUDE.md`, hook tests | hooks, agents, skills, rules-file format |
+| `antigravity.md` | `.agents/**`, `GEMINI.md`, `AGENTS.md`, its hooks and test | what Antigravity loads, its hooks, the sync, memory |
 
-## Claude Code tooling in `.claude/`
+## Subagents, skills and hooks in `.claude/` (for Claude and Gemini)
 
 | Kind | Name | Use |
 |---|---|---|
@@ -173,7 +200,9 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 | skill | `run-app` | launch the app for the user, or headless screenshots in three languages |
 | skill | `store-release` | MSIX build, package test and submission texts |
 | skill | `cleanup` | rule 10 |
-| hook | `session_start.py` | SessionStart: Python, deps, audit, uv, CLAUDE.md size, unshipped work, CI, next cards |
+| hook | `session_start.py` | SessionStart: Python, deps, audit, uv, this file's size, one setup, unshipped work, CI, next cards |
 | hook | `guard.py` | PreToolUse: non-uv tooling, force pushes and lost-work git commands, dangerous deletes, secrets and private details in what gets committed or pushed |
-| hook | `post_edit_check.py` | PostToolUse: Python syntax, i18n test, CLAUDE.md size, rules `paths:`, agents' model/effort, JSON |
+| hook | `post_edit_check.py` | PostToolUse: Python syntax, i18n test, this file's size, rules `paths:`, agents' model/effort, JSON; the sync |
 | hook | `stop_check.py` | Stop: tests when code changed (once per tree state); reminds to ship unshipped work |
+| hook | `sync_agents.py` | keeps one setup for Claude and Gemini; run by the hooks above, or by hand |
+| hook | `antigravity_hooks.py` | gives Gemini the same four hooks, and Claude Code's memory of the project |
