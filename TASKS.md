@@ -35,17 +35,14 @@ _Nothing in progress._
 
 ## To Do
 
-### GB-4 · Store: submit Grooveborn
-`chore` · `P1` · `S` · STORE · depends on: —
-The product is a draft in Partner Center (Store ID 9PN2BQL0TGLS), and the package passed its test on 2026-12-27. Needs the
-owner at the computer, or a browser tool in the session (Claude in Chrome with the owner signed in).
-Store Policies 7.20 (in force since 2026-10-22) were read: their changes are about games, Xbox and user content.
-- [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, the screenshots of each language from
-      `store/screenshots/<lang>/` (render again first if the UI changed), privacy URL (in `store/listing.md`),
-      capability notes
-- [ ] the Store page (`https://apps.microsoft.com/detail/9PN2BQL0TGLS`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
-      first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
-- [ ] submitted; the version and date recorded in the CHANGELOG
+### GB-4 · Store: after the certification of 0.1.12
+`chore` · `P1` · `XS` · STORE · depends on: Microsoft's answer
+Submitted on 2026-12-27 (Store ID 9PN2BQL0TGLS); it goes online by itself when it passes, usually after some hours, at most
+3 business days. Look at the Store page first; if it isn't there after that time, ask the owner for the status or the report.
+- [ ] rejected? What the report names is fixed, and a higher version submitted (`store-release`)
+- [ ] the Store page (`https://apps.microsoft.com/detail/9PN2BQL0TGLS`) opens in hy, ru and en, with the pictures
+- [ ] it joins `OUTSIDE_LINKS` in `test_web.py` and goes first in the privacy pages' footers (hy/ru/en); the site redeployed
+      (`web.md`); README has the link
 
 ### GB-37 · The tests of 0.1.9 on macOS
 `test` · `P2` · `XS` · XPLAT · depends on: —

@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.1.12] - 2026-12-27
 
+Store: submitted on 2026-12-27, the first version for the Microsoft Store.
+
 ### Changed
 - The Microsoft Store version comes without ASIO: Steinberg's licence for it has to be signed first (GB-42). It plays and
   records through WASAPI, and the audio settings show the ASIO option only where ASIO is there. Run from source, nothing
