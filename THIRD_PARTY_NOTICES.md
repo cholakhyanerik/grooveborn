@@ -32,8 +32,8 @@ DAWproject is an open format by Bitwig GmbH and PreSonus Software Ltd (MIT).
   Technologies GmbH; check Steinberg's logo/trademark guidelines before using the VST logo in the
   store listing.
 * **CLAP** — host implemented from the CLAP headers (MIT, free-audio/clap). No CLAP code is bundled.
-* **ASIO** — on Windows, sounddevice's PortAudio build includes an ASIO-enabled DLL that is used only
-  when the user enables ASIO in the audio settings. ASIO is a trademark and software of Steinberg Media
+* **ASIO** — builds for users contain only PortAudio without ASIO: `packaging/grooveborn.spec` leaves the other DLL
+  out, and the app then hides its ASIO setting. Run from source on Windows, sounddevice's own package has the ASIO-enabled
+  DLL, which is used only when the user enables ASIO in the audio settings. ASIO is a trademark and software of Steinberg Media
   Technologies GmbH; the ASIO SDK is offered under a free Steinberg licence agreement (for closed-source
-  products) or GPLv3. Before publishing a build with ASIO enabled, sign Steinberg's (free) ASIO licence
-  agreement or ship only the non-ASIO PortAudio DLL.
+  products) or GPLv3. Before publishing a build with ASIO enabled, sign Steinberg's ASIO licence agreement (GB-42).

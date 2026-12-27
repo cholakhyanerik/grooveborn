@@ -25,7 +25,7 @@ UI in Հայերեն · Русский · English</p>
 | Tempo | Tempo lane (View → Tempo Lane, `Ctrl+Shift+M`): tempo changes and linear ramps; notes, audio, automation, metronome, tempo-synced effects and plug-ins follow it; exported to MIDI and DAWproject |
 | Audio warping | Per clip: *Off* (audio keeps its speed), *Stretch* (phase-vocoder time-stretch, pitch stays) or *Repitch* (tape-style); original tempo set by hand or *Detect tempo*; follows tempo automation too |
 | Plug-ins | **VST3** and **CLAP** instruments and effects on Windows, macOS and Linux: scanning in a separate process (a crashing plug-in can't take the app down), native editor windows, parameters as knobs, automation, state saved in the project, offline export |
-| Audio drivers | WASAPI (default on Windows), **ASIO** (Options → Audio Settings, restart), Core Audio, ALSA/JACK/PulseAudio through PortAudio |
+| Audio drivers | WASAPI (default on Windows), **ASIO** (from source only: Options → Audio Settings, restart), Core Audio, ALSA/JACK/PulseAudio through PortAudio |
 | Recording | Audio from any input (latency-compensated), MIDI from a MIDI keyboard or the computer keyboard |
 | Files | Self-contained `.grooveborn` projects (zip with samples), autosave & crash recovery, import WAV/FLAC/OGG/MP3/AIFF and MIDI, export WAV 16/24/32f, FLAC, OGG, stems, MIDI, **DAWproject** (open in Bitwig, Studio One / Fender Studio Pro, Cubase) |
 | Speed | Lock-free audio thread, vectorised DSP (no per-sample Python loops), only visible items painted, waveform peak caches, Python 3.15 `lazy import` for a quick start |

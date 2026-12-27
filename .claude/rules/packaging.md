@@ -45,6 +45,8 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
 - The packaged app gets its own app data (`%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`) only where
   `%APPDATA%\Grooveborn` doesn't exist. On a development PC it reads and writes the ordinary folder; only its settings
   (registry) are its own. `Invoke-CommandInDesktopPackage` runs a command inside the package to look.
+- No build for users contains `*-asio.dll` (Steinberg's licence, GB-42): the spec removes it, `build_msix.ps1` checks.
+  `audio/asio.py` tells the app whether ASIO is there; `SD_ENABLE_ASIO` without the library makes sounddevice fail.
 - Capabilities: `runFullTrust` (desktop app) and `microphone` (recording only). Explain both in the
   submission notes.
 
@@ -54,6 +56,9 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
 - Listing texts: `store/listing.md` (en-us, ru-ru, hy-am); screenshots: `store/screenshots/<lang>/`
   (1920×1080, one set per listing language, rendered by `snap.py --store`, `run-app` skill);
   privacy policy: the website in `web/` (URL in the listing; must stay true: `web.md`).
+- Partner Center imports the listing: "Export listings" gives a table, `listing_folder.py` (`store-release`) fills it from
+  `store/listing.md` and adds the pictures, "Import listings" → "Import folder" takes the folder. Every text and
+  picture path is checked there, and nothing is saved while one of them is wrong.
 - "What's new" for a submission comes from the CHANGELOG entry, in all three languages.
 - The release procedure is the `store-release` skill.
 

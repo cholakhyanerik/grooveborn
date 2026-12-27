@@ -21,10 +21,13 @@ registration. Read `.claude/rules/packaging.md` first.
    `What's new` lines in `store/listing.md`, `translator` subagent). New features → update the
    listing's feature list. For UI changes, render the screenshots again in all three languages:
    `uv run python .claude/skills/run-app/snap.py --store --out store/screenshots` (`run-app`), look at
-   all twelve, and upload each `store/screenshots/<lang>/` set with its own listing language.
-6. **Submit.** Upload the `.msix` as a new submission of the existing Grooveborn product, paste the
-   texts, keep the capability notes (`runFullTrust`: desktop app; `microphone`: recording only) and the
-   privacy policy URL. Do it yourself in Partner Center with the browser tools (Claude in Chrome, where
+   all twelve. Step 6 uploads them with the texts.
+6. **Submit.** Upload the `.msix` as a new submission of the existing Grooveborn product. Texts and pictures: "Export
+   listings" in Partner Center, then `uv run --no-project python .claude/skills/store-release/listing_folder.py
+   <exported.csv> dist/store-listing` (`--first-release` leaves "What's new" empty), then "Import listings" with that
+   folder. Keep the capability notes (`runFullTrust`: desktop app; `microphone`: recording only) and the privacy policy
+   URL. Working with the owner? One small step per message, with the names of the buttons as they are on the page.
+   Do it yourself in Partner Center with the browser tools (Claude in Chrome, where
    the owner is signed in). Without a browser tool in the session, leave the MSIX and the texts ready
    and say so in the report; the automated-submission card in TASKS.md removes this step.
 7. **Record** the submitted version in the CHANGELOG entry ("Store: submitted") and clean up `dist/`.

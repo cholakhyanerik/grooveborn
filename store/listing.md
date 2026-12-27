@@ -1,14 +1,32 @@
 # Microsoft Store listing — Grooveborn
 
-**Category:** Music · **Subcategory:** Music production
+**Category:** Music (it has no subcategories)
 **Pricing:** Free (first release) · **Age rating:** questionnaire → no objectionable content
-**Capabilities to explain in submission notes:** `runFullTrust` (desktop app built with Python/Qt),
+**Capabilities to explain in submission notes:** `runFullTrust` (desktop app built with Python/Qt; the text is below),
 `microphone` (used only when the user records audio; nothing leaves the device).
+**Personal information:** yes (the microphone). **Website:** the GitHub repository. **Support contact:** its issues page;
+phone and address stay empty, because the Store shows them to everybody.
+**Import:** `listing_folder.py` of the `store-release` skill turns this file into a folder for "Import listings".
 **Privacy policy URL:** https://grooveborn.cholakhyanerik.workers.dev/privacy/ (English; the page links the
 Armenian `/hy/privacy/` and Russian `/ru/privacy/` versions; source `web/public/`, `.claude/rules/web.md`).
 **Screenshots (1920×1080, one set per listing language):** `store/screenshots/en/` (en-us), `ru/` (ru-ru),
 `hy/` (hy-am), each `01-arrangement`, `02-step-sequencer`, `03-mixer`, `04-instrument-effects`. Rendered by
 `snap.py --store` (`run-app` skill) from the demo project; render again after a visible UI change.
+
+### Submission options: why `runFullTrust`
+
+Grooveborn is a classic Win32 desktop application (a digital audio workstation built with Python and Qt) packaged as MSIX.
+Its main executable runs with the entry point Windows.FullTrustApplication, so it needs runFullTrust to start at all. It
+runs the user interface and the real-time audio engine as a normal desktop process, plays and records sound with low latency
+through the Windows audio APIs, reads MIDI keyboards, and loads VST3 and CLAP plug-ins that the user has already installed
+(they are scanned in a separate process; the app doesn't include, download or install any). It asks for no administrator
+rights, installs no drivers or services, makes no network calls and collects no data.
+
+### Additional testing information
+
+No account, sign-in or internet connection is needed. Quick test: Help > Open Demo Song, then press Space to play.
+Recording: Track > Add Audio Track, press R, speak, press Space to stop. The microphone is used only while the user records;
+recordings stay on the device. VST3/CLAP plug-ins are optional.
 
 ---
 
@@ -43,7 +61,6 @@ Linked clips and patterns for fast arranging
 VST3 and CLAP plug-ins: instruments and effects with their own editors
 Tempo automation: ramps and tempo changes across the song
 Audio warping: loops follow the tempo (time-stretch or repitch)
-ASIO driver support for low latency
 Export to WAV, FLAC, OGG, stems and MIDI
 DAWproject export to continue in other music apps
 Autosave and crash recovery
@@ -86,7 +103,6 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 Плагины VST3 и CLAP: инструменты и эффекты с их собственными окнами
 Автоматизация темпа: плавные и резкие смены темпа в песне
 Варп аудио: лупы следуют темпу (растяжение или repitch)
-Поддержка драйверов ASIO для низкой задержки
 Экспорт в WAV, FLAC, OGG, стемы и MIDI
 Экспорт DAWproject для работы в других программах
 Автосохранение и восстановление после сбоя
@@ -129,7 +145,6 @@ Grooveborn-ն արագ ու թեթև երաժշտական ստուդիա է Wind
 VST3 և CLAP պլագիններ՝ գործիքներ և էֆեկտներ իրենց պատուհաններով
 Տեմպի ավտոմատացում՝ տեմպի սահուն և կտրուկ փոփոխություններ
 Աուդիոյի warp՝ լուպերը հետևում են տեմպին (ձգում կամ repitch)
-ASIO դրայվերների աջակցություն՝ ցածր ուշացման համար
 Արտահանում WAV, FLAC, OGG, սթեմեր և MIDI ձևաչափերով
 DAWproject արտահանում՝ այլ ծրագրերում շարունակելու համար
 Ավտոմատ պահպանում և վերականգնում խափանումից հետո

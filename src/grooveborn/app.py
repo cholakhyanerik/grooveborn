@@ -5,9 +5,21 @@ import sys
 import traceback
 from pathlib import Path
 
+lazy from PySide6.QtCore import QSettings
+
 from grooveborn import APP_NAME, ORG_NAME, __version__
 
 LOG_LIMIT = 1_000_000  # bytes: a larger errors.log becomes errors.old.log, so the log never grows without end
+
+
+def enable_asio(settings: QSettings) -> None:
+    """Let sounddevice load PortAudio with ASIO, if the user chose it and this build has it. Call it before the first import."""
+    from grooveborn.audio.asio import asio_available
+
+    if not asio_available():
+        os.environ.pop("SD_ENABLE_ASIO", None)  # set for the whole computer it would ask for a library that isn't here
+    elif str(settings.value("audio/asio", "false")).lower() in ("true", "1"):
+        os.environ["SD_ENABLE_ASIO"] = "1"
 
 
 def append_error_log(log_dir: Path, text: str) -> Path:
@@ -43,7 +55,7 @@ def _install_excepthook(log_dir: Path) -> None:
 
 def run(argv: list[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
-    from PySide6.QtCore import QSettings, QStandardPaths
+    from PySide6.QtCore import QStandardPaths
     from PySide6.QtWidgets import QApplication
 
     app = QApplication(argv)
@@ -56,8 +68,7 @@ def run(argv: list[str] | None = None) -> int:
 
     settings = QSettings()
     i18n.set_language(settings.value("ui/language", "") or i18n.system_language())
-    if sys.platform == "win32" and str(settings.value("audio/asio", "false")).lower() in ("true", "1"):
-        os.environ["SD_ENABLE_ASIO"] = "1"  # must be set before sounddevice is first imported
+    enable_asio(settings)
 
     from grooveborn.ui import theme
     from grooveborn.ui.widgets import app_icon

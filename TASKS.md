@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-42
+**Next free id:** GB-43
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -161,6 +161,14 @@ A search through a folder also finds git-ignored files with secrets. The guard s
 - [ ] tokens and private details are hidden in the output of commands and file reads, before the agent sees it
       (`updatedToolOutput` in Claude Code, `overwriteResult` in Antigravity)
 - [ ] `git log` with the owner's commit address still works; the time that each command takes longer is measured
+
+### GB-42 · ASIO in the Store version
+`feature` · `P2` · `S` · STORE · depends on: GB-4
+Musicians with an audio interface want ASIO's low latency. Builds leave it out, because the ASIO SDK's licence for
+closed-source products has to be signed by the owner. Its current terms are in the SDK's own PDF (not read yet).
+- [ ] the terms read and explained to the owner; signed by the owner, or the card dropped
+- [ ] the spec and `build_msix.ps1` let the 64-bit ASIO library in; the notices, README and the listing name ASIO again,
+      with Steinberg's trademark line; tried with a real ASIO driver in the package
 
 ### GB-23 · Store: automated submission from a release
 `ci` · `P3` · `S` · STORE · depends on: GB-4

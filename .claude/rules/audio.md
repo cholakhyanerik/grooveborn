@@ -133,4 +133,5 @@ description: "Read before you open or change src/grooveborn/audio/**, tests/test
 ## Pitfalls
 - `sounddevice` 0.5.6 itself sets `ndarray.shape`, which NumPy 2.5 deprecates: the warning in the
   test run comes from the library, not from Grooveborn. A newer `sounddevice` will remove it.
-- ASIO is chosen in Options → Audio Settings and needs a restart (PortAudio host API).
+- ASIO is chosen in Options → Audio Settings and needs a restart (PortAudio host API). Builds for users don't have it:
+  ask `asio_available()` (`packaging.md`).

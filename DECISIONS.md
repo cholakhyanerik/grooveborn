@@ -5,6 +5,11 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-27 (the Store package)
 
+- **The first Store version has no ASIO.** *Why:* the package contained sounddevice's ASIO library, and nothing shows that
+  Steinberg's licence for it was signed. WASAPI does the same work with a little more latency, and a missing feature is
+  easier to add later than a licence problem to undo. The setting is hidden, not deleted: GB-42 brings it back.
+- **The listing is imported from a folder made by a script.** *Why:* three languages with four pictures and 25 texts each
+  can't be pasted by hand without a mistake, and `store/listing.md` stays the one source.
 - **The package was tested on the development PC, not on a clean Windows.** *Why:* there is no second computer. What differs
   there was checked on its own: a new app-data folder goes into the package's private storage, and the app wrote nothing
   into its install folder.

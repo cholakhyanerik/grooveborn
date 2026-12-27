@@ -56,6 +56,10 @@ uv run python packaging\make_assets.py
 uv run pyinstaller packaging\grooveborn.spec --noconfirm --clean --distpath dist --workpath build\pyinstaller
 if ($LASTEXITCODE) { throw "PyInstaller failed" }
 
+if (Get-ChildItem "dist\Grooveborn" -Recurse -Filter "*-asio.dll") {
+    throw "The build contains an ASIO library: it needs Steinberg's signed licence (THIRD_PARTY_NOTICES.md)"
+}
+
 # ---- stage MSIX layout ----------------------------------------------------------------------------
 $Stage = Join-Path $Root "build\msix"
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }

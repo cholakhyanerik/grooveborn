@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from grooveborn import __version__  # noqa: E402
 from PyInstaller.utils.hooks import collect_data_files  # noqa: E402
 
-# PortAudio (incl. the ASIO-enabled DLL on Windows) and libsndfile ship inside these packages
+# PortAudio and libsndfile ship inside these packages
 extra_datas = []
 for pkg in ("_sounddevice_data", "_soundfile_data"):
     try:
@@ -31,6 +31,10 @@ a = Analysis(  # noqa: F821
     noarchive=False,
     optimize=1,
 )
+# Steinberg's licence for ASIO isn't signed, so its PortAudio libraries stay out (THIRD_PARTY_NOTICES.md); PyInstaller's
+# own hook for sounddevice collects them too, so they are removed from the result
+a.datas = [entry for entry in a.datas if not entry[0].lower().endswith("-asio.dll")]
+a.binaries = [entry for entry in a.binaries if not entry[0].lower().endswith("-asio.dll")]
 pyz = PYZ(a.pure)  # noqa: F821
 
 icon = ROOT / "packaging" / "windows" / "grooveborn.ico"

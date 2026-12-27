@@ -1,6 +1,5 @@
 """Dialogs: audio settings, export, about, keyboard shortcuts."""
 
-import sys
 import threading
 from pathlib import Path
 
@@ -46,6 +45,7 @@ EXPORT_FORMATS = (  # label key, extension, soundfile format, subtype
 class AudioSettingsDialog(QDialog):
     def __init__(self, ctx, midi, parent=None) -> None:
         super().__init__(parent)
+        from grooveborn.audio.asio import asio_available
         from grooveborn.audio.engine import list_devices
 
         self.ctx, self.midi = ctx, midi
@@ -89,7 +89,7 @@ class AudioSettingsDialog(QDialog):
         self.asio = QCheckBox(tr("label.asio"))
         self.asio.setToolTip(tr("tip.asio"))
         self.asio.setChecked(str(s.value("audio/asio", "false")).lower() in ("true", "1"))
-        if sys.platform == "win32":
+        if asio_available():
             form.addRow("", self.asio)
         self.status = plain_label(ctx.engine.device_name or ctx.engine.error or "")
         self.status.setObjectName("dim")

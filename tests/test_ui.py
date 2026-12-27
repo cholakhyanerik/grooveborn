@@ -1878,3 +1878,20 @@ def test_clips_that_cant_be_warped_are_named(window, shown, monkeypatch):
     monkeypatch.setattr(main_window, "RenderWorker", worker)
     w.export_audio()
     assert shown == [tr("msg.export_failed", err=text)]
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_the_asio_setting_shows_only_where_asio_is_there(window, monkeypatch, available):
+    from PySide6.QtWidgets import QFormLayout
+
+    from grooveborn.ui.dialogs import AudioSettingsDialog
+
+    w, _app = window
+    monkeypatch.setattr("grooveborn.audio.asio.asio_available", lambda: available)
+    monkeypatch.setattr("grooveborn.audio.engine.list_devices", lambda kind="output": [])
+    dialog = AudioSettingsDialog(w.ctx, w.midi, w)
+    try:
+        assert (dialog.findChild(QFormLayout).indexOf(dialog.asio) >= 0) is available
+        assert dialog.values()["asio"] is False
+    finally:
+        dialog.deleteLater()
