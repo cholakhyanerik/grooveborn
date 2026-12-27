@@ -39,6 +39,12 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
   `-Register` installs it locally for a test.
 - The package identity comes from `packaging/windows/store.env` (git-ignored; copy
   `store.env.example`, values from Partner Center → Product identity). Never commit it.
+  The permission settings keep agents from reading or writing it: only the owner creates or changes it.
+- Testing the package: `-Register` needs Developer Mode, which only the owner can turn on. After a full build,
+  `Add-AppxPackage -Register build\msix\AppxManifest.xml` installs the same files without building again.
+- The packaged app gets its own app data (`%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`) only where
+  `%APPDATA%\Grooveborn` doesn't exist. On a development PC it reads and writes the ordinary folder; only its settings
+  (registry) are its own. `Invoke-CommandInDesktopPackage` runs a command inside the package to look.
 - Capabilities: `runFullTrust` (desktop app) and `microphone` (recording only). Explain both in the
   submission notes.
 

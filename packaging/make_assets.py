@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QImageReader, QPainter
 from PySide6.QtSvg import QSvgGenerator
 
 from grooveborn.ui.widgets import draw_logo
@@ -53,6 +53,25 @@ def png_bytes(img: QImage) -> bytes:
     return bytes(ba.data())
 
 
+def pictures(data: bytes) -> list[QImage]:
+    """Every picture in the bytes of a PNG or ICO file."""
+    ba = QByteArray(data)
+    buf = QBuffer(ba)
+    buf.open(QIODevice.OpenModeFlag.ReadOnly)
+    reader = QImageReader(buf)
+    out = []
+    for i in range(reader.imageCount()):
+        reader.jumpToImage(i)
+        out.append(reader.read().convertToFormat(QImage.Format.Format_RGBA8888))
+    return out
+
+
+def write_image(path: Path, data: bytes) -> None:
+    """Write `data`, unless the file shows the same pictures already: another Qt version only packs them differently."""
+    if not path.exists() or pictures(path.read_bytes()) != pictures(data):
+        path.write_bytes(data)
+
+
 def write_ico(path: Path, sizes=(16, 24, 32, 48, 64, 128, 256)) -> None:
     blobs = [png_bytes(render(s, s, s)) for s in sizes]
     out = struct.pack("<HHH", 0, 1, len(sizes))
@@ -60,7 +79,7 @@ def write_ico(path: Path, sizes=(16, 24, 32, 48, 64, 128, 256)) -> None:
     for s, b in zip(sizes, blobs, strict=True):
         out += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(b), offset)
         offset += len(b)
-    path.write_bytes(out + b"".join(blobs))
+    write_image(path, out + b"".join(blobs))
 
 
 def logo_svg() -> str:
@@ -88,12 +107,12 @@ def main() -> None:
     assets = ROOT / "packaging" / "windows" / "Assets"
     assets.mkdir(parents=True, exist_ok=True)
     for name, (w, h, logo) in TILES.items():
-        render(w, h, logo).save(str(assets / name))
+        write_image(assets / name, png_bytes(render(w, h, logo)))
     write_ico(ROOT / "packaging" / "windows" / "grooveborn.ico")
-    render(1024, 1024, 1024).save(str(ROOT / "packaging" / "icon.png"))
+    write_image(ROOT / "packaging" / "icon.png", png_bytes(render(1024, 1024, 1024)))
     web = ROOT / "web" / "public"
     (web / "favicon.svg").write_text(logo_svg(), encoding="utf-8", newline="\n")
-    render(32, 32, 32).save(str(web / "favicon-32.png"))
+    write_image(web / "favicon-32.png", png_bytes(render(32, 32, 32)))
     print("assets written to", assets)
 
 

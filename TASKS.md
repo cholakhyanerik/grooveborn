@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-41
+**Next free id:** GB-42
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -35,28 +35,15 @@ _Nothing in progress._
 
 ## To Do
 
-### GB-1 · Store: Grooveborn's product identity in `store.env`
-`chore` · `P1` · `XS` · STORE · depends on: —
-`build_msix.ps1` needs the package identity; without it no Store package can be built. Needs a browser tool in
-the session (Claude in Chrome with the owner signed in); without one, take the next card.
-- [ ] Partner Center (the owner's signed-in browser) → Grooveborn → Product identity; reserve the name
-      "Grooveborn" first if the product doesn't exist yet
-- [ ] `packaging/windows/store.env` filled from `store.env.example` (git-ignored, never committed)
-- [ ] `build_msix.ps1` writes `dist/Grooveborn-<version>.0-x64.msix`
-
-### GB-2 · Store: test the MSIX on a clean install
-`test` · `P1` · `S` · STORE · depends on: GB-1
-The packaged app runs from a read-only install folder with its own app-data: paths must hold up.
-- [ ] `build_msix.ps1 -Register`; start from the Start menu; the demo plays; record 5 s; export WAV; save,
-      close and reopen the project; scan plug-ins
-- [ ] no errors in `errors.log`; anything broken is fixed; the test package is removed afterwards
-
 ### GB-4 · Store: submit Grooveborn
-`chore` · `P1` · `S` · STORE · depends on: GB-2
+`chore` · `P1` · `S` · STORE · depends on: —
+The product is a draft in Partner Center (Store ID 9PN2BQL0TGLS), and the package passed its test on 2026-12-27. Needs the
+owner at the computer, or a browser tool in the session (Claude in Chrome with the owner signed in).
+Store Policies 7.20 (in force since 2026-10-22) were read: their changes are about games, Xbox and user content.
 - [ ] `store-release` skill: MSIX, en-us/ru-ru/hy-am texts, the screenshots of each language from
       `store/screenshots/<lang>/` (render again first if the UI changed), privacy URL (in `store/listing.md`),
       capability notes
-- [ ] the Store page (`https://apps.microsoft.com/detail/<Store ID>`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
+- [ ] the Store page (`https://apps.microsoft.com/detail/9PN2BQL0TGLS`) joins `OUTSIDE_LINKS` in `test_web.py` and goes
       first in the privacy pages' footers (hy/ru/en); the site redeployed (`web.md`)
 - [ ] submitted; the version and date recorded in the CHANGELOG
 
@@ -128,6 +115,12 @@ ruff 0.17 reports 103 findings with its default rules; lint isn't enforced yet.
 `ux` · `P2` · `S` · UX · depends on: —
 - [ ] transport, tool and mixer buttons get `setAccessibleName(tr(...))` and tooltips in hy/ru/en
 - [ ] a UI test that no visible button is left without a name
+
+### GB-41 · An empty audio track says how to record on it
+`ux` · `P2` · `XS` · UX · depends on: —
+In the Store package's test the owner added an audio track and didn't know what to do next: nothing on it tells.
+- [ ] an audio track without clips shows a hint in its lane: arm with ●, then press R; it goes with the first clip
+- [ ] strings in hy/ru/en; a UI test; the Store pictures rendered again if the hint is visible in them
 
 ### GB-20 · HiDPI check of custom painting
 `ux` · `P2` · `XS` · UX · depends on: —

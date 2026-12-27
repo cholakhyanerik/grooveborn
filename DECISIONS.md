@@ -3,6 +3,14 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-27 (the Store package)
+
+- **The package was tested on the development PC, not on a clean Windows.** *Why:* there is no second computer. What differs
+  there was checked on its own: a new app-data folder goes into the package's private storage, and the app wrote nothing
+  into its install folder.
+- **The icon script compares pictures, not bytes.** *Why:* another Qt version packs the same picture into other bytes, and
+  every Store build left nine changed files behind.
+
 ## 2026-12-27 (one setup for Claude and Gemini)
 
 - **One real file for everything, in `.claude/`; `.agents/` only points there.** *Why:* the owner wants what one of them

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import tomllib
 from pathlib import Path
+
+from PySide6.QtGui import QColor, QImage
 
 import grooveborn
 
@@ -30,3 +33,34 @@ def test_python_pin_matches_requires_python():
 
 def test_repo_url_points_at_this_repository():
     assert grooveborn.REPO_URL == "https://github.com/cholakhyanerik/grooveborn"
+
+
+def _make_assets():
+    spec = importlib.util.spec_from_file_location("make_assets", ROOT / "packaging" / "make_assets.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_icons_are_written_only_when_the_picture_changes(tmp_path):
+    """Every Store build runs make_assets.py: it must not change committed files that look the same."""
+    assets = _make_assets()
+    image = QImage(64, 64, QImage.Format.Format_ARGB32)
+    image.fill(QColor("#336699"))
+    icon = tmp_path / "icon.png"
+    assert image.save(str(icon), "PNG", 100)  # not compressed: other bytes, the same picture
+    before = icon.read_bytes()
+    assert before != assets.png_bytes(image)
+
+    assets.write_image(icon, assets.png_bytes(image))
+    assert icon.read_bytes() == before
+
+    image.setPixelColor(5, 5, QColor("#ffffff"))
+    assets.write_image(icon, assets.png_bytes(image))
+    assert icon.read_bytes() == assets.png_bytes(image)
+
+
+def test_the_committed_exe_icon_can_be_compared():
+    """An .ico whose pictures can't be read would be written again by every build."""
+    pictures = _make_assets().pictures((ROOT / "packaging" / "windows" / "grooveborn.ico").read_bytes())
+    assert [p.width() for p in pictures] == [16, 24, 32, 48, 64, 128, 256]
