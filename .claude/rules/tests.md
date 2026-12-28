@@ -23,6 +23,10 @@ description: "Read before you open or change tests/**: Tests (rule 4)"
 - Never patch a method that Qt calls (`paintEvent`, `eventFilter`…) on a widget that outlives the test: PySide keeps a
   pointer to the function it called last, and after the patch that is freed memory. Watch events with an event filter of
   the test's own, calls with `sys.setprofile()`.
+- Which widget is where in a layout: `layout.indexOf(widget)`, never `layout.itemAt(i)`. That makes a Python object for the
+  item, Qt deletes the item by itself when the widget moves (`insertWidget()`), and another object at the same address
+  then crashes the process, on Linux once in 20 runs. The `mixer` fixture checks it (`layout_items()`).
+- A crash (segmentation fault) only in CI: repeat the test many times in a Linux container, before and after the fix.
 - Mouse events that a dialog must block go through the window (`QTest.mousePress(w.windowHandle(), …)`): sent to a
   widget, they always arrive.
 - The `window` fixture replaces `MainWindow.start_audio` (no sound card) and `main_window.app_dir`

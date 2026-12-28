@@ -10,6 +10,15 @@ pytest.importorskip("PySide6.QtWidgets")
 LANGUAGES = ["hy", "ru", "en"]
 
 
+def layout_items() -> int:
+    """How many items of layouts (`itemAt()`) have a Python object. Qt deletes such an item without a word to PySide when
+    its widget moves to another place; what comes to that address next is taken for it, and crashes when it is deleted."""
+    import shiboken6
+    from PySide6.QtWidgets import QLayout, QLayoutItem
+
+    return sum(isinstance(o, QLayoutItem) and not isinstance(o, QLayout) for o in shiboken6.getAllValidWrappers())
+
+
 @pytest.fixture
 def mixer(tmp_path):
     """A mixer on the screen with a small song: Drums, Bass (two effects), Vocals and the buses Reverb and Delay."""
@@ -27,6 +36,7 @@ def mixer(tmp_path):
 
     app = QApplication.instance() or QApplication([])
     theme.apply(app)
+    before = layout_items()
     doc = Document()
     doc.add_track(INSTRUMENT, "drums")
     bass = doc.add_track(INSTRUMENT, "synth", "Bass")
@@ -44,14 +54,16 @@ def mixer(tmp_path):
     panel.show()
     app.processEvents()
     yield panel
+    left = layout_items() - before
     shiboken6.delete(panel)
     ctx.engine.shutdown()
+    assert left <= 0, "use layout.indexOf(widget), not layout.itemAt(i)"
 
 
 def looks(panel) -> list:
     """All that the mixer shows, strip by strip from left to right."""
-    row = [panel.row.itemAt(i).widget() for i in range(panel.row.count())]
-    assert [*row, panel.master] == list(panel.strips.values())
+    *row, master = panel.strips.values()
+    assert master is panel.master and [panel.row.indexOf(s) for s in row] == list(range(panel.row.count()))
     return [(tid, s.name.text(), s.name.toolTip(), s.name.styleSheet(), s.styleSheet(),
              [(s.inserts.item(i).text(), s.inserts.item(i).toolTip(), s.inserts.item(i).checkState())
               for i in range(s.inserts.count())],
@@ -180,6 +192,24 @@ def test_kept_strips_show_what_new_ones_would(mixer, seed):
         assert values(mixer) == wanted(doc.project)
         assert looks(mixer) == looks_new(mixer)
         assert doc.project.to_dict() == now and len(doc._undo) <= steps + 1  # showing the project never edits it
+
+
+def test_a_cleared_row_leaves_no_layout_items_behind():
+    """The device panel's row is emptied with `itemAt()`: PySide lets go of an item only when it takes it out itself."""
+    from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QWidget
+
+    from grooveborn.ui.widgets import clear_layout
+
+    app = QApplication.instance() or QApplication([])
+    panel, before = QWidget(), layout_items()
+    row = QHBoxLayout(panel)
+    for _ in range(3):
+        for text in "abc":
+            row.addWidget(QLabel(text))
+        row.addStretch()
+        clear_layout(panel, row)
+        app.processEvents()
+        assert row.count() == 0 and layout_items() <= before
 
 
 def test_a_hidden_mixer_waits_until_it_is_shown(mixer):

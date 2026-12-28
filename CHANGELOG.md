@@ -12,6 +12,9 @@ Nothing changes in the app itself.
 - Grooveborn is in the [Microsoft Store](https://apps.microsoft.com/detail/9PN2BQL0TGLS), free, in Armenian, Russian and
   English. The README and the privacy pages link to it (GB-4).
 
+### Developer
+- A test of the mixer no longer crashes now and then on Linux.
+
 ## [0.1.12] - 2026-12-27
 
 Store: submitted on 2026-12-27 and certified the same day, the first version in the Microsoft Store.
