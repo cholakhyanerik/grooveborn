@@ -3,6 +3,14 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-28 (the Store page)
+
+- **Each privacy page links the Store in its own language, not one address for all as planned.** *Why:* tried with the
+  settings that browsers send: Russian gets the Russian page, Armenian the English one. Only a link with both the
+  language and a country opens in Armenian; `gl=AM`, because it is the country of the language, and the app is free everywhere.
+- **The privacy policy keeps its date.** *Why:* only the footer got a link; what the policy says is the same.
+- **Version 0.1.13 (patch), no Store update.** *Why:* the app is the same.
+
 ## 2026-12-27 (the Store package)
 
 - **The first Store version has no ASIO.** *Why:* the package contained sounddevice's ASIO library, and nothing shows that

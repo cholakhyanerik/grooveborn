@@ -35,15 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### GB-4 · Store: after the certification of 0.1.12
-`chore` · `P1` · `XS` · STORE · depends on: Microsoft's answer
-Submitted on 2026-12-27 (Store ID 9PN2BQL0TGLS); it goes online by itself when it passes, usually after some hours, at most
-3 business days. Look at the Store page first; if it isn't there after that time, ask the owner for the status or the report.
-- [ ] rejected? What the report names is fixed, and a higher version submitted (`store-release`)
-- [ ] the Store page (`https://apps.microsoft.com/detail/9PN2BQL0TGLS`) opens in hy, ru and en, with the pictures
-- [ ] it joins `OUTSIDE_LINKS` in `test_web.py` and goes first in the privacy pages' footers (hy/ru/en); the site redeployed
-      (`web.md`); README has the link
-
 ### GB-37 · The tests of 0.1.9 on macOS
 `test` · `P2` · `XS` · XPLAT · depends on: —
 GitHub had no free macOS machine on 2026-12-24: the job was given up after 15 minutes in the queue, twice. The last run that
@@ -160,7 +151,7 @@ A search through a folder also finds git-ignored files with secrets. The guard s
 - [ ] `git log` with the owner's commit address still works; the time that each command takes longer is measured
 
 ### GB-42 · ASIO in the Store version
-`feature` · `P2` · `S` · STORE · depends on: GB-4
+`feature` · `P2` · `S` · STORE · depends on: —
 Musicians with an audio interface want ASIO's low latency. Builds leave it out, because the ASIO SDK's licence for
 closed-source products has to be signed by the owner. Its current terms are in the SDK's own PDF (not read yet).
 - [ ] the terms read and explained to the owner; signed by the owner, or the card dropped
@@ -168,7 +159,7 @@ closed-source products has to be signed by the owner. Its current terms are in t
       with Steinberg's trademark line; tried with a real ASIO driver in the package
 
 ### GB-23 · Store: automated submission from a release
-`ci` · `P3` · `S` · STORE · depends on: GB-4
+`ci` · `P3` · `S` · STORE · depends on: —
 Removes the manual Partner Center step of `store-release`.
 - [ ] Microsoft Store submission API or `msstore` CLI (pinned) in a release-only job with an environment
       secret (or OIDC); "What's new" from the CHANGELOG

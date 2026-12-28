@@ -51,6 +51,9 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
   submission notes.
 
 ## Microsoft Store (rule 18)
+- The app's page: `https://apps.microsoft.com/detail/9PN2BQL0TGLS`; `?hl=hy-am&gl=AM`, `?hl=ru-ru`
+  or `?hl=en-us` picks the language. After "successfully processed" from Partner Center it takes up to two hours to
+  show a new version.
 - The owner already has a Partner Center developer account that publishes apps: never plan an account
   registration. The Store signs the uploaded MSIX; no code-signing certificate in the repo.
 - Listing texts: `store/listing.md` (en-us, ru-ru, hy-am); screenshots: `store/screenshots/<lang>/`

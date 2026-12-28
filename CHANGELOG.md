@@ -4,9 +4,17 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.1.13] - 2026-12-28
+
+Nothing changes in the app itself.
+
+### Added
+- Grooveborn is in the [Microsoft Store](https://apps.microsoft.com/detail/9PN2BQL0TGLS), free, in Armenian, Russian and
+  English. The README and the privacy pages link to it (GB-4).
+
 ## [0.1.12] - 2026-12-27
 
-Store: submitted on 2026-12-27, the first version for the Microsoft Store.
+Store: submitted on 2026-12-27 and certified the same day, the first version in the Microsoft Store.
 
 ### Changed
 - The Microsoft Store version comes without ASIO: Steinberg's licence for it has to be signed first (GB-42). It plays and
@@ -343,6 +351,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.1.13]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.9...v0.1.10

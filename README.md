@@ -7,7 +7,8 @@ UI in Հայերեն · Русский · English</p>
 - A digital audio workstation written in Python 3.15 with Qt (PySide6).
 - Program beats in the step sequencer, play the built-in synth, drums and sampler, record audio and MIDI.
 - Mix with effects, sends and automation, use your VST3/CLAP plug-ins, export your song.
-- Released through the **Microsoft Store** first; macOS and Linux run from source.
+- **Windows:** free in the [Microsoft Store](https://apps.microsoft.com/detail/9PN2BQL0TGLS). macOS and Linux run from
+  source.
 
 ![Grooveborn](store/screenshots/en/01-arrangement.png)
 
@@ -105,9 +106,9 @@ tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, pa
 
 ## Roadmap
 
-The road to 1.0 is the task board in [TASKS.md](TASKS.md): Store release in three languages, count-in and
-punch-in recording, pitch bend / mod wheel / sustain / MIDI learn, plug-in delay compensation and macOS/Linux
-downloads. Changes per version: [CHANGELOG.md](CHANGELOG.md).
+The road to 1.0 is the task board in [TASKS.md](TASKS.md): count-in and punch-in recording, pitch bend / mod
+wheel / sustain / MIDI learn, plug-in delay compensation and macOS/Linux downloads.
+Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 

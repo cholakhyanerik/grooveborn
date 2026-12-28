@@ -47,7 +47,7 @@ description: "Read before you open or change web/**, tests/test_web.py: The webs
 - Plain HTML and `/style.css` in the app's colours (`ui/theme.py` tokens). No script, no inline `style`, no
   `<style>`, nothing loaded from another origin: the CSP is exactly `default-src 'none'` plus `'self'` styles
   and images. `test_web.py` checks the headers, that pages use only `ALLOWED_TAGS`, that outside links go only
-  to `OUTSIDE_LINKS` (never a look-alike repo, a `\` or a dot segment, even percent-encoded), that site links
+  to `OUTSIDE_LINKS` and `STORE_LINKS` (never a look-alike repo, a `\` or a dot segment, even percent-encoded), that site links
   lead to files and that every page has the favicon and stylesheet. A new tag or outside site is a reviewed
   change to those lists.
 - Favicons (`favicon.svg`, `favicon-32.png`) are written by `packaging/make_assets.py` from `draw_logo()`;
@@ -57,8 +57,9 @@ description: "Read before you open or change web/**, tests/test_web.py: The webs
   (`test_translations_keep_the_english_structure`; the `translator` subagent). The language bar is
   English · Հայերեն · Русский on every page; menu names quote the app's own `tr()` strings.
 - No owner's private details on any page (rule 9): contact goes through GitHub issues.
-- The footer links the project on GitHub. When the Store product has its ID (GB-4), its page joins
-  `OUTSIDE_LINKS` and goes first in every footer, one URL for all languages (no `?hl=`).
+- Every policy page's footer links the app in the Microsoft Store first, in the page's own language (`STORE_LINKS` in
+  `test_web.py`), then the project on GitHub. Armenian needs the country, too (`?hl=hy-am&gl=AM`): without
+  `gl` the Store shows English. Check with single requests and pauses: it answers a burst with 403.
 
 ## The privacy policy must stay true
 - It must match what the code does. Tests tie it to the code:
@@ -74,5 +75,5 @@ description: "Read before you open or change web/**, tests/test_web.py: The webs
 - Kept on the computer: projects and exports (with each plug-in's name, settings and install path), the
   app-data folder (recordings, `plugins.json`, unpacked audio removed on a normal close, the autosave,
   `logs/errors.log` rotated at 1 MB) and `QSettings`.
-- A task that adds a link, a network target, a new stored file or setting, an update check or any data sent
+- A task that adds a link in the app, a network target, a new stored file or setting, an update check or any data sent
   updates the policy in all three languages, with a new date, in the same task and before the release.

@@ -34,8 +34,16 @@ ALLOWED_TAGS = {
     "html", "head", "meta", "title", "link", "body", "header", "nav", "main", "footer",
     "h1", "h2", "h3", "p", "ul", "ol", "li", "a", "img", "strong", "em", "span", "br", "code",
 }
-# Where a link may lead outside the site: the project on GitHub and Cloudflare's privacy policy, each with the
-# pages below it. The Store page joins this list when the product has its Store ID (GB-4).
+# The app's page in the Microsoft Store. Each policy page links it in its own language. Armenian needs the country,
+# too: without `gl` the Store shows English instead, whatever `hl` or the browser asks for.
+STORE_URL = "https://apps.microsoft.com/detail/9PN2BQL0TGLS"
+STORE_LINKS = {
+    "en": f"{STORE_URL}?hl=en-us",
+    "hy": f"{STORE_URL}?hl=hy-am&gl=AM",
+    "ru": f"{STORE_URL}?hl=ru-ru",
+}
+# Where else a link may lead outside the site: the project on GitHub and Cloudflare's privacy policy, each with the
+# pages below it. Of the Store only STORE_LINKS are allowed, exactly as they are.
 OUTSIDE_LINKS = (grooveborn.REPO_URL, "https://www.cloudflare.com/privacypolicy/")
 # Every file the site publishes. Anything else put into web/public/ would go online with the next deploy.
 PUBLIC_FILES = {
@@ -63,12 +71,14 @@ SETTINGS_IN_POLICY = {
 
 
 def _outside_link_allowed(url: str) -> bool:
-    """`url` is an OUTSIDE_LINKS entry or a page below one, written plainly.
+    """`url` is one of STORE_LINKS, or an OUTSIDE_LINKS entry or a page below one, written plainly.
 
     A bare prefix would let `…/grooveborn-fork` through, a browser resolves dot segments (`grooveborn/../..`)
     and reads `\\` as `/`, and a percent-encoded `?` or `#` (`x%3F/../..`) hides dot segments from a check
     that decodes first. So: only plain URL characters, no query or fragment, no dot segment at all.
     """
+    if url in STORE_LINKS.values():
+        return True
     if not re.fullmatch(r"https://[A-Za-z0-9._~/-]+", url):
         return False
     parts = urlsplit(url)
@@ -187,6 +197,7 @@ def test_the_favicon_is_a_plain_picture():
 
 @pytest.mark.parametrize("url", [
     *OUTSIDE_LINKS,
+    *STORE_LINKS.values(),
     f"{grooveborn.REPO_URL}/issues",
     f"{grooveborn.REPO_URL}/commits/main/web/public",
 ])
@@ -196,6 +207,13 @@ def test_the_real_outside_links_are_allowed(url):
 
 @pytest.mark.parametrize("url", [
     "https://github.com/cholakhyanerik/grooveborn-fork",
+    "https://apps.microsoft.com/detail/9PN2BQL0TGLS",  # without its language
+    "https://apps.microsoft.com/detail/9PN2BQL0TGLS?hl=hy-am",  # shows English
+    "https://apps.microsoft.com/detail/9PN2BQL0TGLSX",
+    "https://apps.microsoft.com/detail/9PN2BQL0TGLS/9NBLGGH4NNS1",
+    "https://apps.microsoft.com/detail/9NBLGGH4NNS1",
+    "https://apps.microsoft.com/detail/9PN2BQL0TGLS?hl=ru-ru&x=1",
+    "https://apps.microsoft.com/detail/9PN2BQL0TGLS?x=/../../9NBLGGH4NNS1",
     "https://github.com/cholakhyanerik/grooveborn/../../someone-else/grooveborn",
     "https://github.com/cholakhyanerik/grooveborn/%2e%2e/%2E%2E/someone-else/grooveborn",
     "https://github.com/cholakhyanerik/grooveborn\\..\\..\\someone-else\\grooveborn",
@@ -253,19 +271,24 @@ def test_the_privacy_policy_is_in_every_language(lang):
     bar = [(attrs["hreflang"], attrs["href"], "aria-current" in attrs)
            for tag, attrs in html.tags if tag == "a" and "hreflang" in attrs]
     assert bar == [(other, PRIVACY[other], other == lang) for other in PREFIXES]
+    store = {attrs["href"] for attrs in html.find("a") if attrs["href"].startswith(STORE_URL)}
+    assert store == {STORE_LINKS[lang]}  # `_shape` doesn't see a Store link in another language
 
 
 @pytest.mark.parametrize("lang", PREFIXES)
-def test_the_footer_links_the_project(lang):
-    """Until the Store page exists (GB-4), the way to the app under each policy is the project on GitHub."""
+def test_the_footer_links_the_store_first(lang):
+    """The way to the app under each policy: the Store page in the same language, then the project on GitHub."""
     tags = _page(_file(PRIVACY[lang])).tags
     start = next(i for i, (tag, _) in enumerate(tags) if tag == "footer")
-    assert next(attrs["href"] for tag, attrs in tags[start:] if tag == "a") == grooveborn.REPO_URL
+    assert [attrs["href"] for tag, attrs in tags[start:] if tag == "a"] == [
+        STORE_LINKS[lang], grooveborn.REPO_URL]
 
 
 def _shape(page: Page) -> list[tuple[str, str]]:
-    """The tags in order, with the link of each `<a>` that leaves the language's own pages."""
-    return [(tag, attrs["href"] if tag == "a" and attrs.get("href", "").startswith("https://") else "")
+    """The tags in order, with the link of each `<a>` that leaves the language's own pages (without the query:
+    only STORE_LINKS have one, the language)."""
+    return [(tag, attrs["href"].partition("?")[0]
+             if tag == "a" and attrs.get("href", "").startswith("https://") else "")
             for tag, attrs in page.tags]
 
 
@@ -392,6 +415,10 @@ def _setting_keys() -> set[str]:
 def test_the_privacy_policy_covers_every_setting():
     """A new setting fails here until the policy's "Settings" item (en, hy, ru) covers it; then add it above."""
     assert _setting_keys() == SETTINGS_IN_POLICY
+
+
+def test_the_readme_links_the_store():
+    assert f"({STORE_URL})" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_store_listing_names_the_policy():
