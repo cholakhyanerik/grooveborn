@@ -66,6 +66,8 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
   tag, write "What's new in X.Y.Z" in all three languages; without it the version isn't sent. The files win: a text that is
   changed in Partner Center goes back with the next version. By hand stay *Properties*, *Pricing* and *Submission options*.
 - Never edit a submission in Partner Center that the API made: it couldn't be committed any more.
+- Which version the Store offers now, without a login: `PackageFullName` in the answer of
+  `https://displaycatalog.mp.microsoft.com/v7.0/products/9PN2BQL0TGLS?market=US&languages=en-us`.
 - By hand, Partner Center imports the listing: "Export listings" gives a table, `listing_folder.py` (`store-release`) fills it from
   `store/listing.md` and adds the pictures, "Import listings" → "Import folder" takes the folder. Every text and
   picture path is checked there, and nothing is saved while one of them is wrong.

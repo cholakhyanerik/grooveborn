@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.2.1] - 2026-12-29
 
+Store: submitted on 2026-12-29, the first version that its tag sent there by itself.
+
 Nothing changes in the app itself. It brings the tracks of 0.2.0 to the Microsoft Store.
 
 ### Developer
