@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.3.0] - 2026-12-29
 
+Store: submitted on 2026-12-29.
+
 ### Added
 - **Count-in**: 1 or 2 bars of metronome before a recording starts (Transport → Count-In, or the arrow at the metronome button).
   The position display counts the beats down (GB-51).
