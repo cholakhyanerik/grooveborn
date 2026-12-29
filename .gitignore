@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 build/
 dist/
+
+# the network of "Separate into tracks" (455 MB): packaging/stem_model.py makes it
+/models/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/

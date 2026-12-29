@@ -13,6 +13,8 @@ to those components only.
 | python-soundfile | Audio files | BSD-3-Clause |
 | libsndfile (bundled with soundfile) | WAV/FLAC/OGG/MP3 reading & writing | LGPL-2.1-or-later |
 | CPython | Runtime | PSF License |
+| Stem Fission v1-Small (Meta): weights, and the maths of the network | Separating a song into tracks | MIT |
+| PupuM2D (the audio encoder inside Stem Fission) | Separating a song into tracks | MIT |
 
 ## LGPL compliance (Qt, libsndfile)
 
@@ -23,6 +25,29 @@ from https://download.qt.io/ and https://github.com/libsndfile/libsndfile.
 A copy of the LGPL-3.0 is available at https://www.gnu.org/licenses/lgpl-3.0.txt.
 
 DAWproject is an open format by Bitwig GmbH and PreSonus Software Ltd (MIT).
+
+## Stem Fission and PupuM2D
+
+`models/stem-fission-v1-small.safetensors` holds the published weights of
+[Stem Fission](https://github.com/facebookresearch/stem-fission) v1-Small, stored with one byte per number. Its audio
+encoder is derived from [PupuM2D](https://github.com/sizigi/PupuM2D). `src/grooveborn/audio/stems/` runs the network in
+NumPy, written after Stem Fission's code. Both are under the MIT licence:
+
+> Copyright (c) Meta Platforms, Inc. and affiliates.
+> Copyright (c) 2026 PupuM2D contributors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Plug-in standards and drivers
 

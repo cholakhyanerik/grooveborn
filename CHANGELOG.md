@@ -4,6 +4,33 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.2.0] - 2026-12-29
+
+### Added
+- **Separate into Tracks**: right-click an audio clip (or Edit → Separate into Tracks…) and a finished song becomes vocals and
+  instrumental, or vocals, drums, bass and other. Each part gets a track of its own in the clip's place, with its trim,
+  gain, fades and warp; the clip stays, muted, and one Undo takes everything back (GB-45, GB-46).
+- It runs on your own computer and never goes online. A song takes about 3 to 4 times its length on a laptop, in the background,
+  with progress and Cancel in the status bar; the sound and the window keep going meanwhile (GB-43, GB-44).
+
+### Changed
+- The app is about 450 MB bigger: the neural network that separates songs comes with it (GB-47).
+- The privacy policy says where separated tracks are kept until the project is saved (GB-47).
+
+### Fixed
+- The buttons "Save", "Discard", "Cancel", "Yes" and "No" were English in every language.
+
+### Security
+- Run from source, the plug-in scan could run Python files that lay in the folder Grooveborn was started from. Installed
+  versions were not affected.
+
+### Dependencies
+- numpy 2.6 (the time of an audio block stays the same: 1.2 ms of 10.7 in the demo).
+
+### Developer
+- `packaging/stem_model.py` makes the network's file from Meta's published weights; builds stop without it (GB-47).
+- The network runs in numpy (`audio/stems/`); a test compares it with Meta's own code on a tiny network (GB-43).
+
 ## [0.1.13] - 2026-12-28
 
 Nothing changes in the app itself.
@@ -354,6 +381,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.2.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.13...v0.2.0
 [0.1.13]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.10...v0.1.11

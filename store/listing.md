@@ -46,6 +46,7 @@ everything with professional effects and export a finished track.
 
 • Starts quickly and runs smoothly even on modest laptops
 • Everything you need in one window — and your VST3 and CLAP plug-ins work too
+• Splits a finished song into tracks, such as vocals and instrumental: offline, on your own computer
 • Interface in English, Russian and Armenian
 
 **Features (one per line):**
@@ -61,6 +62,7 @@ Linked clips and patterns for fast arranging
 VST3 and CLAP plug-ins: instruments and effects with their own editors
 Tempo automation: ramps and tempo changes across the song
 Audio warping: loops follow the tempo (time-stretch or repitch)
+Song separation into vocals and instrumental, or vocals, drums, bass and other: offline, on your own computer
 Export to WAV, FLAC, OGG, stems and MIDI
 DAWproject export to continue in other music apps
 Autosave and crash recovery
@@ -68,7 +70,7 @@ Interface in English, Russian and Armenian
 
 **Keywords (max 7):** DAW, music production, beat maker, synthesizer, step sequencer, audio recording, mixing
 
-**What's new in 0.1.0:** First release.
+**What's new in 0.2.0:** Separate a finished song into tracks: right-click an audio clip and choose vocals and instrumental, or vocals, drums, bass and other. It works offline, on your own computer, in the background; a song takes about a quarter of an hour. The buttons in questions and dialogs are now in the language of the app.
 
 ---
 
@@ -88,6 +90,7 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 
 • Быстро запускается и работает плавно даже на простых ноутбуках
 • Всё необходимое в одном окне — и ваши плагины VST3 и CLAP тоже работают
+• Разделяет готовую песню на дорожки, например на вокал и инструментал: без интернета, на вашем компьютере
 • Интерфейс на русском, армянском и английском
 
 **Возможности:**
@@ -103,6 +106,7 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 Плагины VST3 и CLAP: инструменты и эффекты с их собственными окнами
 Автоматизация темпа: плавные и резкие смены темпа в песне
 Варп аудио: лупы следуют темпу (растяжение или repitch)
+Разделение песни на вокал и инструментал или на вокал, ударные, бас и остальное: без интернета, на вашем компьютере
 Экспорт в WAV, FLAC, OGG, стемы и MIDI
 Экспорт DAWproject для работы в других программах
 Автосохранение и восстановление после сбоя
@@ -110,7 +114,7 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 
 **Ключевые слова:** DAW, создание музыки, биты, синтезатор, секвенсор, звукозапись, сведение
 
-**Что нового в 0.1.0:** Первый выпуск.
+**Что нового в 0.2.0:** Разделение готовой песни на дорожки: нажмите правой кнопкой на аудиоклип и выберите вокал и инструментал или вокал, ударные, бас и остальное. Работает без интернета, на вашем компьютере, в фоне; на песню уходит около четверти часа. Кнопки в вопросах и диалогах теперь на языке приложения.
 
 ---
 
@@ -130,6 +134,7 @@ Grooveborn-ն արագ ու թեթև երաժշտական ստուդիա է Wind
 
 • Արագ է բացվում և սահուն աշխատում նույնիսկ պարզ նոութբուքերի վրա
 • Ամեն ինչ մեկ պատուհանում, և տեղադրված VST3 ու CLAP պլագիններն էլ են աշխատում
+• Պատրաստի երգը բաժանում է ուղիների, օրինակ՝ վոկալի և նվագակցության՝ առանց ինտերնետի, ձեր համակարգչում
 • Ինտերֆեյսը՝ հայերեն, ռուսերեն և անգլերեն
 
 **Հնարավորություններ:**
@@ -145,6 +150,7 @@ Grooveborn-ն արագ ու թեթև երաժշտական ստուդիա է Wind
 VST3 և CLAP պլագիններ՝ գործիքներ և էֆեկտներ իրենց պատուհաններով
 Տեմպի ավտոմատացում՝ տեմպի սահուն և կտրուկ փոփոխություններ
 Աուդիոյի warp՝ լուպերը հետևում են տեմպին (ձգում կամ repitch)
+Երգի բաժանում վոկալի և նվագակցության կամ վոկալի, թմբուկների, բասի և մնացածի՝ առանց ինտերնետի, ձեր համակարգչում
 Արտահանում WAV, FLAC, OGG, սթեմեր և MIDI ձևաչափերով
 DAWproject արտահանում՝ այլ ծրագրերում շարունակելու համար
 Ավտոմատ պահպանում և վերականգնում խափանումից հետո
@@ -152,4 +158,4 @@ DAWproject արտահանում՝ այլ ծրագրերում շարունակե
 
 **Բանալի բառեր:** DAW, երաժշտության ստեղծում, բիթեր, սինթեզատոր, սեքվենսեր, ձայնագրում, միքս
 
-**Ինչ նոր կա 0.1.0-ում:** Առաջին թողարկում։
+**Ինչ նոր կա 0.2.0-ում:** Պատրաստի երգի բաժանում ուղիների․ սեղմեք մկնիկի աջ կոճակը աուդիո կլիպի վրա և ընտրեք վոկալ և նվագակցություն կամ վոկալ, թմբուկներ, բաս և մնացածը։ Աշխատում է առանց ինտերնետի, ձեր համակարգչում, ֆոնային ռեժիմում․ մեկ երգը տևում է մոտ քառորդ ժամ։ Հարցերի և պատուհանների կոճակներն այժմ հավելվածի լեզվով են։

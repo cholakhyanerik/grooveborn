@@ -49,6 +49,9 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
   `audio/asio.py` tells the app whether ASIO is there; `SD_ENABLE_ASIO` without the library makes sounddevice fail.
 - Capabilities: `runFullTrust` (desktop app) and `microphone` (recording only). Explain both in the
   submission notes.
+- Every build has the network of "Separate into Tracks" in `_internal/models/` (455 MB). It isn't in git:
+  `uv run python packaging/stem_model.py` makes it once per computer (downloads 1.8 GB into `build/stem-model/`, which
+  `cleanup` removes). The spec and `build_msix.ps1` stop without it.
 
 ## Microsoft Store (rule 18)
 - The app's page: `https://apps.microsoft.com/detail/9PN2BQL0TGLS`; `?hl=hy-am&gl=AM`, `?hl=ru-ru`

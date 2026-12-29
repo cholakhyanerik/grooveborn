@@ -68,6 +68,10 @@ QGroupBox::title {{ subcontrol-origin: margin; left: 8px; padding: 0 4px; color:
 QCheckBox {{ background: transparent; spacing: 5px; }}
 QCheckBox::indicator {{ width: 13px; height: 13px; border: 1px solid {LINE}; border-radius: 3px; background: {BG3}; }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
+QRadioButton {{ background: transparent; spacing: 5px; }}
+QRadioButton::indicator {{ width: 13px; height: 13px; border: 1px solid {LINE}; border-radius: 7px; background: {BG3}; }}
+QRadioButton::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
+QRadioButton::indicator:focus {{ border-color: {TEXT_DIM}; }}
 QSlider::groove:horizontal {{ height: 4px; background: {BG4}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ width: 12px; margin: -5px 0; background: {TEXT}; border-radius: 6px; }}
 QProgressBar {{ background: {BG3}; border: 1px solid {LINE}; border-radius: 4px; text-align: center; }}

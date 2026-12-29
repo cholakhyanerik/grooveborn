@@ -53,11 +53,17 @@ Write-Host "Building Grooveborn $Version for $IdentityName" -ForegroundColor Cya
 uv sync
 if (-not $SkipTests) { uv run pytest; if ($LASTEXITCODE) { throw "Tests failed" } }
 uv run python packaging\make_assets.py
+uv run python packaging\stem_model.py  # the network of "Separate into Tracks"; downloaded and made only once
+if ($LASTEXITCODE) { throw "The separation model couldn't be made" }
 uv run pyinstaller packaging\grooveborn.spec --noconfirm --clean --distpath dist --workpath build\pyinstaller
 if ($LASTEXITCODE) { throw "PyInstaller failed" }
 
 if (Get-ChildItem "dist\Grooveborn" -Recurse -Filter "*-asio.dll") {
     throw "The build contains an ASIO library: it needs Steinberg's signed licence (THIRD_PARTY_NOTICES.md)"
+}
+
+if (-not (Get-ChildItem "dist\Grooveborn" -Recurse -Filter "stem-fission-*.safetensors")) {
+    throw "The build has no separation model (packaging\stem_model.py)"
 }
 
 # ---- stage MSIX layout ----------------------------------------------------------------------------

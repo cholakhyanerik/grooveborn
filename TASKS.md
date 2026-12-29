@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-43
+**Next free id:** GB-50
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -212,6 +212,14 @@ Antigravity loads GEMINI.md and AGENTS.md, which hold the same text: 4,650 token
 - [ ] a newer Antigravity can leave one of them out (its changelog; in CLI 1.6.4 `exclude` in `rules.json` can't): done so,
       and tried with one question; `antigravity.md` updated
 
+### GB-48 · Separating a song takes less time
+`perf` · `P3` · `S` · MIX · depends on: —
+A song of 4 minutes takes about 14 on a laptop with 8 cores. Whole numbers of one byte could be multiplied about twice as fast,
+but numpy has no quick way to do it, and ONNX Runtime has no wheels for Python 3.15 yet (microsoft/onnxruntime issue 33271).
+- [ ] once ONNX Runtime can be installed: the separator's matrix products tried with it, time and dB against today's in
+      DECISIONS.md; taken only if it is at least 1.5 times as fast and stays below -35 dB
+- [ ] or closed, with the numbers
+
 ### GB-33 · The test suite runs in parallel parts
 `test` · `P3` · `S` · QUALITY · depends on: —
 The Stop hook runs the whole suite whenever code changed, one test after the other: 27 to 30 s on CI's Windows. The
@@ -232,6 +240,9 @@ took 22 s here instead of 36. The longest, `test_ui.py`, takes 14 of them.
 
 ### GB-25 · Warp markers inside an audio clip
 `feature` · `P3` · REC
+
+### GB-49 · Separate guitar and piano, too
+`feature` · `P3` · MIX. The network gives four parts. Needs one with a clear licence for its weights (DECISIONS.md, 2026-12-29).
 
 ### GB-26 · Take lanes and comping
 `feature` · `P3` · REC

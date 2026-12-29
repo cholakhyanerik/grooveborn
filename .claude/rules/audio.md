@@ -3,10 +3,11 @@ paths:
   - "src/grooveborn/audio/**"
   - "tests/test_engine.py"
   - "tests/test_block_time.py"
+  - "tests/test_stems.py"
   - "tests/test_plugins.py"
   - "tests/mock_plugins.py"
 trigger: model_decision
-description: "Read before you open or change src/grooveborn/audio/**, tests/test_engine.py, tests/test_block_time.py, tests/test_plugins.py, tests/mock_plugins.py: Audio engine, DSP and plug-ins (rules 3, 4, 9)"
+description: "Read before you open or change src/grooveborn/audio/**, tests/test_engine.py, tests/test_block_time.py, tests/test_stems.py, tests/test_plugins.py, tests/mock_plugins.py: Audio engine, DSP and plug-ins (rules 3, 4, 9)"
 ---
 
 # Audio engine, DSP and plug-ins (rules 3, 4, 9)
@@ -99,6 +100,21 @@ description: "Read before you open or change src/grooveborn/audio/**, tests/test
   loads, and the device shows `NOT_SCANNED` (translated by `plugins_ui.plugin_error_text`). Validate every
   pointer/length coming back through ctypes before reading memory.
 - Tests use the ctypes mocks in `tests/mock_plugins.py`; never load a real plug-in in tests.
+
+## Separating songs (`audio/stems/`)
+- The network (Stem Fission v1-Small) runs in numpy, in a process of its own: `grooveborn --separate-stems`, a request on
+  stdin, answers as JSON lines. Never in the app's process: it would hold the interpreter lock that the audio callback needs.
+- The process ends when its stdin closes (the app is gone). It reads the pipe with `os.read()`: Python can't end while a thread
+  waits inside `sys.stdin`, and crashes.
+- `layers.Workers` shares the work out, so BLAS must have one thread (`job.ONE_THREAD`, set before numpy is loaded).
+- Speed is lost to the interpreter lock first: few numpy calls on big pieces (`BLOCK`), `sys.setswitchinterval(SWITCH)`. With
+  pieces half as big and Python's usual interval, 5 of 8 threads worked and it took 1.7 times as long. A laptop's own speed
+  changes by a third under load: compare runs of a minute, in turn.
+- New results go into arrays that a thread keeps (`layers.work`): a name is good until it is asked for again, so a helper
+  must not use the names of its callers.
+- The model file (`models/`, git-ignored, 455 MB) comes from `packaging/stem_model.py`, which checks its sum. A change of
+  `convert()`, `quantize()` or the layout needs a new `MODEL_SHA256`, and `tests/test_stems.py` compares with Meta's code.
+- Parts are FLAC; WAV if they are louder than full scale or so silent that `SampleStore` would refuse the FLAC file.
 
 ## Samples from files
 - `SampleStore.load()` reads only source rates from `MIN_RATE` 1 kHz to `MAX_RATE` 768 kHz and charges a file its

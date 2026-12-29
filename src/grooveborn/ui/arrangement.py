@@ -1189,6 +1189,7 @@ class ArrangementView(QAbstractScrollArea):
             wm.addSeparator()
             wm.addAction(tr("menu.warp_bpm", bpm=f"{c.source_bpm:g}"), lambda: self._warp_bpm(c))
             wm.addAction(tr("menu.warp_detect"), lambda: self._warp_detect(c))
+            m.addAction(tr("menu.separate"), lambda: self.ctx.separationRequested.emit(c.id))
         m.addSeparator()
         m.addAction(tr("menu.duplicate") + "\tCtrl+D", lambda: self._dup(ids))
         m.addAction(tr("menu.split_playhead"), lambda: doc.split_clip(c.id, self.ctx.engine.beat()))

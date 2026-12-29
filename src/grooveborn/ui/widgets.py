@@ -4,7 +4,7 @@ import html
 import math
 from collections.abc import Callable, Iterable
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTranslator, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QLabel, QLayout, QMenu, QMessageBox, QSizePolicy, QWidget
 
@@ -102,6 +102,21 @@ def no_mnemonic(text: str) -> str:
     """Text of a button, checkbox or menu entry shown as written. Qt takes "&" for the mark of a shortcut key: a track
     "Drums & Bass" was shown without it, and Alt+Space clicked its button."""
     return text.replace("&", "&&")
+
+
+class ButtonTexts(QTranslator):
+    """The buttons that Qt names itself (`StandardButton`, in dialogs and message boxes) in the app's language: Qt has no
+    Armenian, and its Russian would follow the system, not the app."""
+
+    def translate(self, context: str, text: str, disambiguation: str | None = None, n: int = -1) -> str | None:
+        if context != "QPlatformTheme":
+            return None
+        texts = {"OK": tr("btn.ok"), "Cancel": tr("btn.cancel"), "&Yes": tr("btn.yes"), "&No": tr("btn.no"),
+                 "Save": tr("btn.save"), "Discard": tr("btn.discard"), "Close": tr("btn.close")}
+        return texts.get(text)
+
+    def isEmpty(self) -> bool:
+        return False
 
 
 def show_message(parent: QWidget | None, icon: QMessageBox.Icon, text: str) -> None:

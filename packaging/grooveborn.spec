@@ -17,6 +17,16 @@ for pkg in ("_sounddevice_data", "_soundfile_data"):
     except Exception:  # not present on this platform (e.g. Linux uses the system PortAudio)
         pass
 
+# The network of "Separate into Tracks": the app never downloads anything, so no build may go out without it
+sys.path.insert(0, str(ROOT / "packaging"))
+from stem_model import MODEL_FILE, MODEL_SHA256, sha256  # noqa: E402
+
+MODEL = ROOT / "models" / MODEL_FILE
+if not MODEL.is_file() or sha256(MODEL) != MODEL_SHA256:
+    raise SystemExit(f"{MODEL} is missing or isn't the right one: uv run python packaging/stem_model.py")
+extra_datas.append((str(MODEL), "models"))
+extra_datas += [(str(ROOT / name), ".") for name in ("LICENSE", "THIRD_PARTY_NOTICES.md")]
+
 a = Analysis(  # noqa: F821
     [str(ROOT / "packaging" / "launch.py")],
     pathex=[str(ROOT / "src")],
@@ -25,6 +35,7 @@ a = Analysis(  # noqa: F821
         # imported with Python 3.15 `lazy import` or inside functions; listed so the analyser never misses them
         "sounddevice", "_sounddevice_data", "soundfile", "_soundfile_data", "scipy.signal",
         "grooveborn.audio.plugins.clap", "grooveborn.audio.plugins.vst3", "grooveborn.audio.plugins.scan",
+        "grooveborn.audio.stems.job", "grooveborn.audio.stems.song", "grooveborn.audio.stems.network",
     ],
     excludes=["tkinter", "matplotlib", "IPython", "pytest", "PySide6.QtQml", "PySide6.QtQuick",
               "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore"],

@@ -3,8 +3,9 @@ paths:
   - "src/grooveborn/ui/**"
   - "src/grooveborn/app.py"
   - "tests/test_ui.py"
+  - "tests/test_separation.py"
 trigger: model_decision
-description: "Read before you open or change src/grooveborn/ui/**, src/grooveborn/app.py, tests/test_ui.py: User interface (rules 3, 14, 15)"
+description: "Read before you open or change src/grooveborn/ui/**, src/grooveborn/app.py, tests/test_ui.py, tests/test_separation.py: User interface (rules 3, 14, 15)"
 ---
 
 # User interface (rules 3, 14, 15)
@@ -53,6 +54,10 @@ description: "Read before you open or change src/grooveborn/ui/**, src/groovebor
   another project has neither (or a different pattern under the same id).
 - A box (`QSpinBox`…) that can't show the project's value would write its own on the next touch: widen its range on
   demand, and compare with what was shown before writing (`PianoRollPanel._shown_length`).
+- Work that takes minutes shows itself in the status bar with a Cancel button (`separation.SeparationPanel`), not in a
+  dialog. Its result looks its clip up again (moved? deleted? another project?), waits while a drag holds an edit open. Its
+  worker's signals carry a number: one that was under way when it was stopped must not reach the next. `sender()` can't
+  tell: it is None once the worker is gone, and someone else's when a slot of another signal is running.
 
 ## Design (rule 15)
 - Colours, fonts and the stylesheet live in `ui/theme.py` (`BG…BG4`, `LINE`, `TEXT`, `TEXT_DIM`,

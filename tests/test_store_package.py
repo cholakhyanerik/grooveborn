@@ -61,6 +61,27 @@ def test_the_spec_leaves_the_asio_libraries_out():
         assert f'{part} = [entry for entry in {part} if not entry[0].lower().endswith("-asio.dll")]' in spec
 
 
+def test_a_build_takes_the_separation_model_along_or_stops():
+    """The app never goes online: without the file "Separate into Tracks" could only say that it is missing."""
+    spec = (ROOT / "packaging" / "grooveborn.spec").read_text(encoding="utf-8")
+    assert "if not MODEL.is_file() or sha256(MODEL) != MODEL_SHA256:\n    raise SystemExit" in spec
+    assert '("LICENSE", "THIRD_PARTY_NOTICES.md")' in spec and 'extra_datas.append((str(MODEL), "models"))' in spec
+    build = (ROOT / "packaging" / "windows" / "build_msix.ps1").read_text(encoding="utf-8")
+    assert build.index("stem_model.py") < build.index("uv run pyinstaller") < build.index("The build has no separation model")
+
+
+def test_the_model_never_gets_into_git():
+    """455 MB: GitHub refuses files over 100 MB, and a push with one in its history can't be repaired quietly."""
+    assert "/models/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+def test_the_notices_have_the_licences_of_the_network():
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "Copyright (c) Meta Platforms, Inc. and affiliates." in notices
+    assert "Copyright (c) 2026 PupuM2D contributors" in notices
+    assert notices.count("The above copyright notice and this permission notice shall be included") == 1
+
+
 def test_the_listing_fits_the_store():
     tool = _listing_folder()
     listing = tool.read_listing((ROOT / "store" / "listing.md").read_text(encoding="utf-8"))

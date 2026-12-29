@@ -1895,3 +1895,128 @@ def test_the_asio_setting_shows_only_where_asio_is_there(window, monkeypatch, av
         assert dialog.values()["asio"] is False
     finally:
         dialog.deleteLater()
+
+
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_the_buttons_that_qt_names_are_translated(window, lang):
+    """"Save", "Discard" and "Cancel" were English in every language: in all questions, and in most dialogs."""
+    from PySide6.QtWidgets import QDialogButtonBox, QMessageBox
+
+    from grooveborn import i18n
+
+    w, _app = window
+    before = i18n.language()
+    i18n.set_language(lang)
+    try:
+        for box in (QMessageBox(w), QDialogButtonBox(w)):
+            kinds = type(box).StandardButton
+            for kind, key in ((kinds.Ok, "btn.ok"), (kinds.Cancel, "btn.cancel"), (kinds.Yes, "btn.yes"), (kinds.No, "btn.no"),
+                              (kinds.Save, "btn.save"), (kinds.Discard, "btn.discard"), (kinds.Close, "btn.close")):
+                assert box.addButton(kind).text().replace("&", "") == i18n.tr(key)
+            box.deleteLater()
+    finally:
+        i18n.set_language(before)
+
+
+def test_the_progress_of_a_separation_fits_its_place(window):
+    """The bar was drawn over the time that is left."""
+    from grooveborn.i18n import tr
+
+    w, app = window
+    panel = w.separation
+    panel.label.setText(tr("status.separating", name="A song with a name that is much too long for it", n=99))
+    panel.show()
+    app.processEvents()
+    places = [x.geometry() for x in (panel.label, panel.bar, panel.cancel_button)]
+    assert all(a.right() < b.left() for a, b in zip(places, places[1:]))
+    assert "99" in panel.label.text() and panel.cancel_button.width() < 160
+    assert panel.label.fontMetrics().horizontalAdvance(panel.label.text()) <= panel.label.contentsRect().width()
+    panel.hide()
+
+
+@pytest.mark.parametrize("focused", [False, True])
+def test_cancelling_a_separation_leaves_the_keys_to_the_arrangement(window, monkeypatch, focused):
+    """The focus went on to the tempo box: Space no longer played, and digits changed the tempo."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from grooveborn.core.model import AudioClip, Sample
+    from grooveborn.ui import separation
+
+    w, app = window
+    monkeypatch.setattr(separation.SeparationWorker, "start", lambda self: None)
+    w.arrangement.setFocus()
+    w.separation.start(AudioClip("c", "s", 0.0, 0.0, 4.0), Sample("s", "Song", "song.wav"), "two", (0.0, 4.0))
+    task = w.separation._task
+    try:
+        app.processEvents()
+        if focused:  # with the Tab key
+            w.separation.cancel_button.setFocus()
+        QTest.mouseClick(w.separation.cancel_button, Qt.MouseButton.LeftButton)
+        assert task.worker.job.cancelled and w.focusWidget() is w.arrangement
+    finally:
+        w.separation.stop()  # or closing the window would ask, and wait
+    assert w.focusWidget() is w.arrangement and not task.folder.exists() and task.folder not in w._temp_dirs
+
+
+def test_separating_starts_from_the_clip_menu_and_from_edit(window, monkeypatch):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QMenu
+
+    from grooveborn.core.model import AUDIO, AudioClip, Sample
+    from grooveborn.i18n import tr
+    from grooveborn.ui import arrangement
+
+    w, _app = window
+    asked = []
+    monkeypatch.setattr(w.separation, "ask", asked.append)
+    w.ctx.separationRequested.disconnect()  # the real question, connected when the window was built
+    w.ctx.separationRequested.connect(asked.append)
+
+    class Menu(QMenu):
+        def exec(self, *_):
+            next(a for a in self.actions() if a.text() == tr("menu.separate")).trigger()
+
+    monkeypatch.setattr(arrangement, "context_menu", lambda parent: Menu())
+    t = w.doc.add_track(AUDIO, name="Song")
+    with w.doc.edit("undo.add_clip", "content") as p:
+        p.samples["sep"] = Sample("sep", "Song", "gone.wav")
+        t.clips.append(AudioClip("sep-clip", "sep", 0.0, 0.0, 4.0))
+    row = next(r for r in w.arrangement.rows if r.track.id == t.id)
+    w.arrangement._clip_menu(row, t.clips[0], QPoint(0, 0))
+    assert asked == ["sep-clip"]
+
+    w.ctx.select_clips({"sep-clip"}, t.id)
+    w.actions_["separate"].trigger()
+    assert asked == ["sep-clip"] * 2
+    w.ctx.select_clips(set())
+    w.actions_["separate"].trigger()
+    assert len(asked) == 2 and w.status_msg.text() == tr("hint.select_audio_clip")
+    w.undo(); w.undo()
+
+
+def test_another_project_waits_for_the_answer_and_ends_the_separation(window, monkeypatch):
+    w, _app = window
+    stopped = []
+    monkeypatch.setattr(w.separation, "stop", lambda: stopped.append(True))
+    monkeypatch.setattr(w.separation, "may_stop", lambda: False)
+    project, w.doc.dirty = w.doc.project, False
+    w.new_project()
+    assert w.doc.project is project and not stopped
+    monkeypatch.setattr(w.separation, "may_stop", lambda: True)
+    w.new_project()
+    assert w.doc.project is not project and stopped
+
+
+def test_what_a_crash_left_of_a_separation_is_swept(tmp_path):
+    import os
+
+    from grooveborn.ui.main_window import sweep_cache
+
+    old, new = tmp_path / "stems" / "old", tmp_path / "stems" / "new"
+    for d in (old, new):
+        d.mkdir(parents=True)
+        (d / "vocals.flac").write_bytes(b"x")
+    os.utime(old, (1.0, 1.0))
+    sweep_cache(tmp_path)
+    assert not old.exists() and new.exists()

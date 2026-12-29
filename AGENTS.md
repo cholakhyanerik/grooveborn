@@ -35,15 +35,16 @@ The owner switches between the two. What one of them learns or changes, the othe
 
 ```
 src/grooveborn/
-  __init__.py   __version__, APP_NAME, REPO_URL; main() (also the `--scan-plugin` child mode)
+  __init__.py   __version__, APP_NAME, REPO_URL; main() (also the child modes `--scan-plugin`, `--separate-stems`)
   app.py        QApplication bootstrap: settings, language, theme, error log, main window
   core/         pure Python (no Qt, no audio): model (Project, Track, Clip, Device), document (snapshot undo +
                 change scopes), tempo (beats <-> seconds), timeline, devices (ParamSpec: every parameter),
                 validate (what a project file may hold), project_io (.grooveborn zip), midifile, dawproject, presets
   audio/        engine (real-time callback + offline render), instruments, effects, dsp, warp (stretch/repitch),
-                samples (SampleStore, waveform peaks), drumgen, midi_in, plugins/ (VST3 + CLAP hosts in ctypes, scanner)
+                samples (SampleStore, waveform peaks), drumgen, midi_in, plugins/ (VST3 + CLAP hosts in ctypes, scanner),
+                stems/ (separates a song into tracks: a neural network in numpy, in a child process)
   ui/           main_window, arrangement, piano_roll, step_seq, mixer, devices, browser, dialogs, transport,
-                widgets, plugins_ui, context (Document -> Engine -> views), theme (design tokens + stylesheet)
+                widgets, plugins_ui, separation, context (Document -> Engine -> views), theme (design tokens + stylesheet)
   i18n.py, i18n_strings.py   tr("key") and the hy / ru / en tables
 tests/          core, engine, block time, plug-in mocks, headless UI, i18n, packaging, website, Claude tooling
 packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
@@ -77,6 +78,7 @@ uv run python .claude/skills/run-app/snap.py --out <dir>  # headless screenshots
 uv run python .claude/skills/run-app/snap.py --store --out store/screenshots  # the Store pictures, 1920x1080
 uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
 npm ci --ignore-scripts --prefix web && node web/node_modules/wrangler/bin/wrangler.js deploy -c web/wrangler.json  # the site
+uv run python packaging/stem_model.py     # the network for "Separate into Tracks", once per computer (455 MB)
 uv run pyinstaller packaging/grooveborn.spec --noconfirm --clean                 # app folder / .app
 powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1         # Store MSIX (Windows SDK)
 ```

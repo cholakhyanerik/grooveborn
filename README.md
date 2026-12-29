@@ -25,6 +25,7 @@ UI in Հայերեն · Русский · English</p>
 | Automation | Volume, pan and every device parameter (built-in and plug-in), drawn on lanes under each track |
 | Tempo | Tempo lane (View → Tempo Lane, `Ctrl+Shift+M`): tempo changes and linear ramps; notes, audio, automation, metronome, tempo-synced effects and plug-ins follow it; exported to MIDI and DAWproject |
 | Audio warping | Per clip: *Off* (audio keeps its speed), *Stretch* (phase-vocoder time-stretch, pitch stays) or *Repitch* (tape-style); original tempo set by hand or *Detect tempo*; follows tempo automation too |
+| Separate into tracks | Splits a finished song into vocals + instrumental, or vocals, drums, bass and other: right-click an audio clip. Runs on your own computer, offline, in the background; takes about 3.5 times the length of the music on a laptop |
 | Plug-ins | **VST3** and **CLAP** instruments and effects on Windows, macOS and Linux: scanning in a separate process (a crashing plug-in can't take the app down), native editor windows, parameters as knobs, automation, state saved in the project, offline export |
 | Audio drivers | WASAPI (default on Windows), **ASIO** (from source only: Options → Audio Settings, restart), Core Audio, ALSA/JACK/PulseAudio through PortAudio |
 | Recording | Audio from any input (latency-compensated), MIDI from a MIDI keyboard or the computer keyboard |
@@ -65,6 +66,8 @@ uv lock --upgrade       # refresh uv.lock to the newest allowed versions
   and `~/Library/…` (macOS), `~/.vst3`, `~/.clap`, `/usr/lib/vst3|clap` (Linux); add more with *Add folder…*.
 * **Tempo automation:** show the tempo lane, click to add points (the first click also pins the current tempo at
   bar 1), drag them, right-click to delete, double-click to type an exact value.
+* **Separating a song:** right-click an audio clip → *Separate into Tracks…*. The parts come below it, the clip is muted. From
+  source, make the network's file once: `uv run python packaging/stem_model.py` (downloads 1.8 GB, keeps 455 MB).
 * **Warping:** right-click an audio clip → *Warp*. New clips remember the tempo at the place they were dropped.
 
 ## Project layout
@@ -73,7 +76,8 @@ uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 src/grooveborn/
   core/      model, document (snapshot undo), project files and what they may hold, MIDI, DAWproject, presets
   audio/     engine (real-time + offline render), instruments, effects, DSP, samples, MIDI input,
-             warp (time-stretch / repitch), plugins/ (CLAP + VST3 hosts written with ctypes, scanner)
+             warp (time-stretch / repitch), plugins/ (CLAP + VST3 hosts written with ctypes, scanner),
+             stems/ (separates songs into tracks: a neural network in NumPy, in a process of its own)
   ui/        main window, arrangement, piano roll, step sequencer, mixer, devices, browser, dialogs
   i18n.py, i18n_strings.py   translations (hy / ru / en)
 packaging/   PyInstaller spec, MSIX manifest + build script, icons

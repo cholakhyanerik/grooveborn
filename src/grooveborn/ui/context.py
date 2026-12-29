@@ -19,6 +19,7 @@ class Context(QObject):
     status = Signal(str)
     automationRequested = Signal(str, str)  # track id, target
     pluginEditorRequested = Signal(str)  # device id
+    separationRequested = Signal(str)  # clip id
 
     def __init__(self, doc: Document, engine: Engine, store: SampleStore, settings: QSettings) -> None:
         super().__init__()

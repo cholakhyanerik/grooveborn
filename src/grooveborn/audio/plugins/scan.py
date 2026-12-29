@@ -74,9 +74,10 @@ def describe(fmt: str, path: str) -> list[PluginInfo]:
 
 
 def scan_command(fmt: str, path: str) -> list[str]:
+    """-P: from source, Python would first look for its modules in the current folder, which may hold anything."""
     if getattr(sys, "frozen", False):
         return [sys.executable, "--scan-plugin", fmt, path]
-    return [sys.executable, "-m", "grooveborn", "--scan-plugin", fmt, path]
+    return [sys.executable, "-P", "-m", "grooveborn", "--scan-plugin", fmt, path]
 
 
 def scan_main(argv: list[str]) -> int:

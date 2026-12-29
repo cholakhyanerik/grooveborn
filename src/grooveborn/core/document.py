@@ -32,6 +32,7 @@ from grooveborn.core.model import (
     Track,
     new_id,
 )
+from grooveborn.core.validate import check_opens_again
 
 Listener = Callable[[set[str]], None]
 MAX_UNDO = 300
@@ -366,6 +367,36 @@ class Document:
                 c.fade_out = 0.0
             t.clips.append(right)
         return right.id
+
+    def separate_clip(self, clip_id: str, parts: Iterable[tuple[str, Sample]], begin: float = 0.0) -> list[str]:
+        """Mute an audio clip and play its `parts` (track name, audio) instead, each on a track of its own below it.
+        Their audio starts `begin` seconds into the clip's audio. Returns the ids of the new clips.
+
+        The new tracks have the volume, pan and sends of the clip's track, so that the parts together sound like the clip
+        did. They don't have its effects: a compressor does something else to every part than to their mix."""
+        p = self.project
+        found = p.find_clip(clip_id)
+        if not found or not isinstance(found[1], AudioClip):
+            return []
+        source, clip = found
+        clips: list[str] = []
+        with self.edit("undo.separate", "structure", "content"):
+            index = p.tracks.index(source)
+            for i, (name, sample) in enumerate(parts, index + 1):
+                t = Track(new_id(), self._unique_name(name), AUDIO, p.next_color(), source.volume_db, source.pan,
+                          source.mute, source.solo, sends=dict(source.sends))
+                t.automation = [AutomationLane(new_id(), lane.target, list(lane.points), lane.visible)
+                                for lane in source.automation if lane.target in ("volume", "pan")]
+                part = copy.copy(clip)
+                part.id, part.sample_id, part.muted = new_id(), sample.id, False
+                part.source_offset = clip.source_offset - begin
+                t.clips.append(part)
+                p.samples[sample.id] = sample
+                p.tracks.insert(i, t)
+                clips.append(part.id)
+            clip.muted = True
+            check_opens_again(p)  # or the edit is taken back: a saved project must open again
+        return clips
 
     # ---- devices ---------------------------------------------------------------
     def add_effect(self, track_id: str, kind: str, index: int | None = None):

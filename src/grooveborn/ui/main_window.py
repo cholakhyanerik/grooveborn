@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from grooveborn import APP_NAME, PROJECT_EXT, SPONSORS_URL
+from grooveborn.app import append_error_log
 from grooveborn.audio.engine import WarpMemoryError, preferred_output_device
 from grooveborn.audio.midi_in import MidiInput
 from grooveborn.audio.plugins.host import plugin_device
@@ -53,9 +54,10 @@ from grooveborn.ui.dialogs import AboutDialog, AudioSettingsDialog, ExportDialog
 from grooveborn.ui.mixer import MixerPanel
 from grooveborn.ui.piano_roll import PianoRollPanel
 from grooveborn.ui.plugins_ui import PluginEditor, ScanWorker, fill_plugin_menu, report_plugin_error
+from grooveborn.ui.separation import SeparationPanel
 from grooveborn.ui.step_seq import StepSeqPanel
 from grooveborn.ui.transport import TransportBar
-from grooveborn.ui.widgets import app_icon, icon, no_mnemonic, plain_label, plain_tip, show_message
+from grooveborn.ui.widgets import ButtonTexts, app_icon, icon, no_mnemonic, plain_label, plain_tip, show_message
 
 LOWER_KEYS = "ZSXDCVGBHNJM,L.;/"
 UPPER_KEYS = "Q2W3ER5T6Y7UI9O0P"
@@ -68,7 +70,7 @@ def sweep_cache(cache: Path, now: float | None = None) -> None:
     """Remove unpacked-audio folders nobody has touched for CACHE_MAX_AGE: left by a crash or an older version.
     Going by age leaves the folders of another running window alone (`MainWindow._touch_temp_dirs`)."""
     now = time.time() if now is None else now
-    for kind in ("projects", "dawproject"):
+    for kind in ("projects", "dawproject", "stems"):
         for d in (cache / kind).glob("*"):
             try:
                 if d.is_dir() and not d.is_symlink() and now - d.stat().st_mtime > CACHE_MAX_AGE:
@@ -146,6 +148,8 @@ class MainWindow(QMainWindow):
         self.follow = self.settings.value("view/follow", True, type=bool)
         self.setWindowIcon(app_icon())
         self.resize(1440, 900)
+        self.button_texts = ButtonTexts(self)
+        QApplication.instance().installTranslator(self.button_texts)
 
         self.actions_: dict[str, QAction] = {}
         self._make_actions()
@@ -183,7 +187,10 @@ class MainWindow(QMainWindow):
         self._make_menus()
         self.status_msg = plain_label()  # messages quote names from files
         self.status_dev = plain_label()
+        self.separation = SeparationPanel(ctx, lambda: self._temp_dir("stems"), self._drop_parts, self._log)
+        self.separation.focusFreed.connect(lambda: self.arrangement.setFocus())
         self.statusBar().addWidget(self.status_msg, 1)
+        self.statusBar().addPermanentWidget(self.separation)
         self.statusBar().addPermanentWidget(self.status_dev)
 
         self.active_editor = self.arrangement
@@ -195,6 +202,7 @@ class MainWindow(QMainWindow):
         self.browser.scanRequested.connect(lambda: self.scan_plugins(False))
         self.arrangement.tempoLaneToggled.connect(self._tempo_lane_toggled)
         ctx.pluginEditorRequested.connect(self.open_plugin_editor)
+        ctx.separationRequested.connect(self.separation.ask)
         ctx.clipOpened.connect(self._on_clip_opened)
         ctx.changed.connect(self._on_changed)
         ctx.status.connect(self.message)
@@ -260,6 +268,7 @@ class MainWindow(QMainWindow):
         a("select_all", tr("menu.select_all"), lambda: self._editor("select_all"), QKeySequence.StandardKey.SelectAll)
         a("split", tr("menu.split_playhead"), self.arrangement_split, "Ctrl+E")
         a("quantize", tr("menu.quantize"), lambda: self.piano.view.quantize(), "Ctrl+Q")
+        a("separate", tr("menu.separate"), self.separate_selected)
         a("play", tr("menu.play"), self.toggle_play, "Space", icon_name="play")
         a("stop", tr("menu.stop"), self.stop, "Return", icon_name="stop")
         a("record", tr("menu.record"), self.toggle_record, "R", checkable=True, icon_name="record")
@@ -306,7 +315,7 @@ class MainWindow(QMainWindow):
         self.undo_menu_action = A["undo"]
         self.redo_menu_action = A["redo"]
         for k in ("undo", "redo", None, "cut", "copy", "paste", "duplicate", "delete", "select_all", None,
-                  "split", "quantize"):
+                  "split", "quantize", None, "separate"):
             m.addAction(A[k]) if k else m.addSeparator()
         m.aboutToShow.connect(self._update_undo_texts)
         m.aboutToHide.connect(self._enable_undo)
@@ -399,6 +408,15 @@ class MainWindow(QMainWindow):
             if fn:
                 fn()
 
+    def separate_selected(self) -> None:
+        """Separate the selected audio clip into tracks (the Edit menu; the clip's own menu does the same)."""
+        chosen = (c for t in self.doc.project.tracks for c in t.clips if c.id in self.ctx.selected_clips)
+        clip = next((c for c in chosen if isinstance(c, AudioClip)), None)
+        if clip is None:
+            self.message(tr("hint.select_audio_clip"))
+        else:
+            self.separation.ask(clip.id)
+
     def arrangement_split(self) -> None:
         self.arrangement.split_at_playhead()
 
@@ -436,6 +454,7 @@ class MainWindow(QMainWindow):
         show_message(self, QMessageBox.Icon.Information, tr("msg.recovery_kept", path=str(kept), command=command))
 
     def _after_load(self) -> None:
+        self.separation.stop()  # its clip was in the last project
         p = self.doc.project
         self.ctx.store.keep_only({s.path for s in p.samples.values()})
         self._beside.clear()
@@ -920,6 +939,8 @@ class MainWindow(QMainWindow):
     def _confirm_discard(self) -> bool:
         if self.engine.recording:  # the take belongs to this project, and to the question
             self.stop()
+        if not self.separation.may_stop():
+            return False
         if not self.doc.dirty:
             return True
         r = QMessageBox.question(self, APP_NAME, tr("msg.save_changes"),
@@ -1020,6 +1041,14 @@ class MainWindow(QMainWindow):
             show_message(self, QMessageBox.Icon.Warning, tr("msg.missing_samples", names=", ".join(missing[:8])))
         return True
 
+    @staticmethod
+    def _log(text: str) -> Path | None:
+        """Write details for a bug report, and return the file: the user is told where they are."""
+        try:
+            return append_error_log(app_dir("logs"), text)
+        except OSError:
+            return None
+
     def _touch_temp_dirs(self) -> None:
         for d in self._temp_dirs:
             try:
@@ -1047,8 +1076,17 @@ class MainWindow(QMainWindow):
     def _drop_temp_dir(self, folder: Path) -> None:
         """After a failed open: nothing of what it unpacked stays, on disk or in memory."""
         self.ctx.store.keep_only({s.path for s in self.doc.project.samples.values()})
+        self._remove_temp_dir(folder)
+
+    def _drop_parts(self, folder: Path) -> None:
+        """After a separation that came to nothing. The audio that only Undo still needs stays in memory."""
+        self.ctx.store.forget(folder)
+        self._remove_temp_dir(folder)
+
+    def _remove_temp_dir(self, folder: Path) -> None:
         shutil.rmtree(folder, ignore_errors=True)
-        self._temp_dirs.remove(folder)
+        if not folder.exists():  # a virus scanner may hold a file: closing the window tries again
+            self._temp_dirs.remove(folder)
 
     def _remove_temp_dirs(self) -> None:
         for d in self._temp_dirs:
@@ -1256,6 +1294,7 @@ class MainWindow(QMainWindow):
         if self._scan is not None:
             self._scan.cancelled = True
             self._scan.wait(3000)
+        self.separation.stop()
         self.midi.close()
         self.engine.stop()
         self.engine.close_stream()

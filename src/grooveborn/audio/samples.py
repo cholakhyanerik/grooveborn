@@ -79,6 +79,14 @@ class SampleStore:
                     del known[path]
             self._failed &= paths
 
+    def forget(self, folder: Path) -> None:
+        """Forget the files of a folder that is about to go."""
+        with self._lock:
+            for known in (self._cache, self._extra):
+                for path in [p for p in known if Path(p).parent == folder]:
+                    del known[path]
+            self._failed = {p for p in self._failed if Path(p).parent != folder}
+
     def load(self, path: str) -> SampleData | None:
         with self._lock:
             hit = self._cache.get(path)

@@ -34,6 +34,9 @@ description: "Read before you open or change tests/**: Tests (rule 4)"
 - `processEvents()` doesn't run `deleteLater()`: a widget removed from a panel stays alive and is found by
   `findChildren()`, hidden, until a real event loop runs. Look for visible ones, or call
   `QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)`; benchmarks, too, or they miss that part.
+- Waiting for a worker thread: `processEvents()` and `time.sleep()` in turn (`test_separation.py`), never `QTest.qWait()`:
+  it keeps the interpreter lock while it waits, so the thread hardly runs.
+- Separating songs: `tests/stem_network.py` makes a tiny network with made-up numbers. No test needs the real model.
 - Engine tests render offline (`Engine(..., realtime=False)`) and check sample-accurate timing, loops,
   mute/solo and that every effect stays finite.
 - Speed: a limit in milliseconds misses a slow loop on a fast computer and fails on a busy one. Limit the ratio to a

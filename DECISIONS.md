@@ -3,6 +3,44 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-29 (separating a song into tracks)
+
+- **The network is Stem Fission v1-Small (Meta, December 2026).** *Why:* it is the only good one whose authors say in plain
+  words that the code *and the weights* are under the MIT licence; its encoder comes from PupuM2D, MIT too. It learned from
+  17,000 songs of Meta's own, not from MUSDB18 or MoisesDB, which allow no commercial use. It gives vocals, drums, bass
+  and other; guitar and piano it can't. Looked at on 2026-12-29:
+
+  | Network | Licence of the weights | Decision |
+  |---|---|---|
+  | Stem Fission v1-Small | MIT, in the README and on the weights' page | taken |
+  | Stem Fission v1-Large | MIT | 4.1 GB, and 40 times slower than Small by Meta's own figures |
+  | Demucs v3, v4, 6 stems (guitar, piano) | "not covered by the MIT license", "only for scientific purposes" (its author, issue 327) | not allowed |
+  | Open-Unmix UMX-L | CC BY-NC-SA 4.0 | not allowed |
+  | Open-Unmix UMX-HQ | MIT, but it learned from MUSDB18, which allows no commercial use | in doubt, and older sound |
+  | Spleeter (has piano) | MIT in its paper of 2020, only "the code" in the README; questions about it are unanswered since 2024 | in doubt, and older sound |
+  | RoFormer models of the community | contradictory or none, training data unknown | in doubt |
+
+- **It runs in numpy, without a new dependency.** *Why:* ONNX Runtime has no wheels for Python 3.15 (its issue 33271), OpenVINO
+  wants a numpy below 2.6, and PyTorch adds hundreds of megabytes, on Linux with CUDA. The network is almost only matrix
+  multiplication, which numpy does as fast: 25 s for a chunk of 8 s, PyTorch 34 s (both float32, Ryzen 7 260, 8 cores). The
+  result is the same to -104 dB. It works on every system that Grooveborn runs on.
+- **Size: 455 MB in every build, one byte per number.** *Why:* the published 1.8 GB would be a lot for the Store. In the big
+  matrices this changes the sound by -38 to -53 dB; done to the small tables, too, it could be heard (-3 to -10 dB).
+- **Speed: about 3.5 times the length of the music,** measured over 100 s of full load on that laptop: 14 minutes for a song of
+  4 minutes. An older processor with four cores will need two to three times as long (not measured). *Why it is accepted:*
+  it runs in the background with a low priority and 1.4 GB of memory, the question says how long it takes before it starts, and a trimmed clip can
+  be separated alone.
+- **Quality:** a mix of speech, a trumpet and a drum-and-bass loop came apart with 15.4 dB (voice), 16.7 dB (drums and bass)
+  and 18.8 dB (other) SDR. Chunks overlap by 0.8 s, not by 4 s as in Meta's code: that takes twice as long.
+- **The last part is what the others leave of the song,** so all parts together are exactly the song.
+- **By default the whole file is separated, not only what the clip plays.** *Why:* the new clips then have the same trim as the
+  original, and their edges can be pulled out like its. The faster way is a checkbox.
+- **The new tracks take over volume, pan, sends and their automation from the clip's track, but not its effects.** *Why:* so
+  the parts together are as loud and in the same place as the clip was. A compressor or a distortion on each part would sound
+  different from one on their mix.
+- **Closing the project asks before it ends a separation.** *Why:* it may be ten minutes of work.
+- **Version 0.2.0 (minor).** *Why:* a new feature. The numpy update goes out with it.
+
 ## 2026-12-28 (the Store page)
 
 - **Each privacy page links the Store in its own language, not one address for all as planned.** *Why:* tried with the
