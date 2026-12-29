@@ -9,7 +9,7 @@ and acceptance criteria. Types: `feature` `ux` `chore` `test` `ci` `docs` `secur
 Priority: `P1` needed for 1.0, `P2` should be in 1.0, `P3` later. Size: `XS` ≤ 30 min, `S` ≤ 2 h; bigger
 cards are split before work starts. Bugs are never filed here: they are fixed in the session that finds them.
 
-**Next free id:** GB-50
+**Next free id:** GB-51
 
 ## Milestone 1.0: Grooveborn 1.0 on the Microsoft Store
 
@@ -34,6 +34,13 @@ _Nothing in progress._
 ---
 
 ## To Do
+
+### GB-50 · 0.2.0 reaches the Store
+`chore` · `P1` · `XS` · STORE · depends on: —
+The package was built and checked on 2026-12-29 (`dist/Grooveborn-0.2.0.0-x64.msix`, 468 MB; gone? `build_msix.ps1` makes it
+again). The upload needs a browser that is signed in to Partner Center, which that session didn't have.
+- [ ] uploaded as a new submission, the listing imported with "What's new" in three languages (`store-release`, step 6)
+- [ ] the CHANGELOG entry of 0.2.0 says "Store: submitted"; `dist/` removed
 
 ### GB-37 · The tests of 0.1.9 on macOS
 `test` · `P2` · `XS` · XPLAT · depends on: —
