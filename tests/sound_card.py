@@ -27,7 +27,8 @@ class SoundCard:
         engine.latency = out_lag / engine.sr
         monkeypatch.setattr(engine, "stream", SimpleNamespace(stop=lambda: None, close=lambda: None))
         monkeypatch.setattr(engine_module, "time", SimpleNamespace(perf_counter=lambda: self.clock))
-        monkeypatch.setattr(engine_module, "sd", SimpleNamespace(
+        # Through the module's dict: `setattr` would first look the lazy import up, and load the real library.
+        monkeypatch.setitem(vars(engine_module), "sd", SimpleNamespace(
             query_devices=lambda *_args: {"max_input_channels": 1}, InputStream=self._open_input))
 
     def _open_input(self, callback, **_options) -> SimpleNamespace:

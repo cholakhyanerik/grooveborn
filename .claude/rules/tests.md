@@ -37,6 +37,8 @@ description: "Read before you open or change tests/**: Tests (rule 4)"
 - Waiting for a worker thread: `processEvents()` and `time.sleep()` in turn (`test_separation.py`), never `QTest.qWait()`:
   it keeps the interpreter lock while it waits, so the thread hardly runs.
 - Separating songs: `tests/stem_network.py` makes a tiny network with made-up numbers. No test needs the real model.
+- GitHub's Ubuntu has no sound: loading `sounddevice` fails there. Replace a `lazy import` of a module with
+  `monkeypatch.setitem(vars(module), "sd", fake)`, never `setattr`, which loads the real one to remember it.
 - Recording: `tests/sound_card.py` plays and records without hardware; the `studio` fixture (`test_ui.py`) has a window with it.
 - The files don't depend on each other: started side by side, each group with its own `--basetemp` and `-p no:cacheprovider`,
   `OPENBLAS_NUM_THREADS=2` and `test_block_time.py` alone afterwards, all of them take 40 to 50 s in eight processes.
