@@ -308,7 +308,8 @@ def test_only_the_submit_job_can_sign_in_to_the_store():
 def test_what_builds_the_package_is_locked():
     """A bad release of uv or of a build tool would be in the package of all users an hour later."""
     build = _job("build")
-    assert "version: latest-known" in build and "require-checksums: true" in build and "enable-cache: false" in build
+    assert re.search(r'^ +version: "\d+\.\d+\.\d+" .*\n +checksum: [0-9a-f]{64} ', build, re.MULTILINE)
+    assert "require-checksums: true" in build and "enable-cache: false" in build
     assert 'UV_LOCKED: "1"' in build and 'UV_MANAGED_PYTHON: "1"' in build
     steps = ("uv sync --no-install-project", "uv sync --offline", "./packaging/windows/build_msix.ps1")
     assert [build.index(step) for step in steps] == sorted(build.index(step) for step in steps)

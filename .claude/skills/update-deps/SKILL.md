@@ -31,6 +31,9 @@ uv only (the guard hook blocks other tools).
 ## 3. Tools
 - **uv**: `uv --version` vs PyPI; it is installed with pip in the system Python here, so update it with
   `py -m pip install --upgrade uv` (the only pip command the guard allows).
+  `store.yml` names one exact uv and its checksum: raise both to the installed version, or its build may not know the Python
+  of `.python-version`. `gh api repos/astral-sh/uv/releases/tags/<version> --jq '.assets[]|select(.name=="uv-x86_64-pc-windows-msvc.zip").digest'`,
+  then try it: `gh workflow run store.yml --ref main` sends nothing.
 - **uv_build**: `[build-system] requires = ["uv_build>=<floor>,<next minor>"]` must include the
   installed uv's version; this one table is edited by hand.
 - **GitHub Actions**: pinned by SHA with a `# vX.Y.Z` comment. Latest release:

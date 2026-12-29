@@ -73,7 +73,8 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: latest-known # the newest one that the pinned action has a checksum for
+          version: "0.14.0" # exactly this one (skill update-deps); it has to know the Python of .python-version
+          checksum: 4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f # uv-x86_64-pc-windows-msvc.zip
           require-checksums: true
           enable-cache: false # never a cache in a build for users
       - run: uv sync --no-install-project
