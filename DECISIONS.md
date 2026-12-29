@@ -8,7 +8,7 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 - **A tag sends the version, not a GitHub release.** *Why:* every version gets a tag already, once CI is green; this
   repository makes no releases. Tags `v*` can only be made by the owner's account (ruleset `release-tags`).
 - **"What's new in X.Y.Z" decides whether a version goes to the Store.** *Why:* many versions change only documents or tools.
-  An update of 470 MB that changes nothing would annoy users, and its build costs ten minutes of GitHub's Windows.
+  An update of 470 MB that changes nothing would annoy users, and its build costs four minutes of GitHub's Windows.
 - **The sign-in is GitHub's own (OIDC), as in the owner's other project,** and through the same Entra app, which got a second
   credential: this repository, environment `store-submit`. *Why:* there is no password that could leak or run out. A second
   app would be no safer: Partner Center's roles hold for the whole account.

@@ -16,7 +16,7 @@ description: "Read before you open or change .github/**: GitHub Actions and Depe
   PR, each major in its own PR; npm in `/web` (Wrangler, `web.md`) in one PR. Their PRs run CI on all three OSes before merge.
 - `.github/workflows/store.yml`: tag `vX.Y.Z` → Microsoft Store.
   - `gate` (seconds): goes on only if "What's new in X.Y.Z" in `store/listing.md` names the tag's version, and `ci.yml` has
-    passed for the commit. `build` (Windows, about 10 minutes): makes the model, runs `build_msix.ps1`, starts the built app
+    passed for the commit. `build` (Windows, about 4 minutes): makes the model, runs `build_msix.ps1`, starts the built app
     (`smoke_test.py`). `submit`: `store/submit.py` sends it to Partner Center and waits until it is taken in.
   - Try a change of it before the tag: `gh workflow run store.yml --ref <branch>` builds with a test identity and sends
     nothing. A tag never moves, so a fault in its own files (this workflow, the spec, `smoke_test.py`) can't be repaired: it
