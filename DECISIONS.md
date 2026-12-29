@@ -3,6 +3,37 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-29 (epics; recording, GB-51)
+
+- **TASKS.md holds epics, by the owner's wish.** The 34 small cards became 15 epics with new ids; each names the cards it took over
+  (`from`), because the CHANGELOG and this file speak of them. *Why new ids:* an old id with a new meaning would make old entries wrong.
+- **"Waiting" is a section of its own** (ASIO, faster separation). *Why:* an epic that waits for a signature or somebody else's
+  release can't be completed in a session, and would block the top of To Do.
+- **GB-60, the release of 1.0, is new.** *Why:* the milestone's last step had no place on the board.
+- **The recording epic came first,** before the macOS test run that stood on top. *Why:* it is the first thing 1.0 needs, and the test
+  run belongs to the epic about macOS downloads.
+- **The count-in is off by default.** *Why:* pressing R has always started at once (rule 4).
+- **During the count the song is silent,** also from the middle of it. *Why:* it works the same at bar 1, where nothing comes before.
+- **Punch uses the loop region, and the region doesn't loop meanwhile.** *Why:* one region to drag; and to play into a place and out
+  of it, the song has to go on.
+- **A punched take replaces, a normal one lies over what is there.** *Why:* punching in repairs a bad place, and two takes at once are
+  what nobody wants there. Normal takes have always been added, and adding drums over drums needs that.
+- **Muted clips stay when a punched take replaces a region.** *Why:* they are silent and kept on purpose, often as an older take.
+- **Punch isn't saved,** neither in the project nor in the settings. *Why:* forgotten, it would cut the takes of the next session.
+- **A note up to 0.12 s before the start belongs to the take; an earlier one doesn't.** *Why:* fingers are quicker than the bar, and a
+  drum hit is often over before it. A 16th note at 125 BPM is as long.
+- **A jump of the playhead doesn't end a recording: the take goes on as a new piece.** With punch, a region that is played again
+  replaces the first try. *Why:* going back to try again without a hand on the mouse is what musicians do, and nothing played is lost.
+- **Punch can't be switched during a take.** *Why:* a take that suddenly keeps only the region would throw away the rest.
+- **A take whose tracks were all deleted gets a new track,** although Redo is gone then. *Why:* a deleted track can be made again, a
+  performance can't.
+- **Playing from behind the loop goes on.** It used to play one block and jump into the loop. *Why:* the code shows that it was meant
+  to go on, other studios do, and after a punch-out it has to.
+- **The metronome follows the signature's lower number.** *Why:* quarter notes don't fit into a bar of 7/8, and in 6/8 they beat against
+  the music.
+- **The level meter in the transport bar is 68 pixels wide, not 120.** *Why:* the bar has to fit on 1366 pixels in Russian, too.
+- **Version 0.3.0 (minor), and it goes to the Store.** *Why:* new features for everybody who records.
+
 ## 2026-12-29 (the Store by itself)
 
 - **A tag sends the version, not a GitHub release.** *Why:* every version gets a tag already, once CI is green; this

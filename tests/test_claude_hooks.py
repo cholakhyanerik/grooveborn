@@ -686,7 +686,7 @@ def test_session_report_survives_a_failed_check(monkeypatch):
     monkeypatch.setattr(session, "uv_status", lambda: "uv: fine")
     monkeypatch.setattr(session, "claude_md_status", lambda: 1 / 0)
     report = session.report()
-    assert "uv: fine" in report and "Next: " in report
+    assert "uv: fine" in report and "Next epic: GB-" in report
     assert "ACTION" in report and "ZeroDivisionError" in report
 
 

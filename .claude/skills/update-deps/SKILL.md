@@ -14,8 +14,8 @@ uv only (the guard hook blocks other tools).
    scratch copy of the repo, outside it.
 3. Supported: `uv python pin X.Y.Z`, `requires-python = ">=X.Y,<X.(Y+1)"`, `target-version` in
    `[tool.ruff]`, the classifier, README's Python line; `uv lock`, `uv sync`. Then test (section 4).
-4. Not supported yet: keep the pin, log it in DECISIONS.md, add a card "Move to Python X.Y when
-   <package> ships wheels".
+4. Not supported yet: keep the pin, log it in DECISIONS.md, add an epic "Move to Python X.Y" under
+   **Waiting** in TASKS.md (waits for: wheels of <package>).
 5. A new patch of the same minor (3.15.3 → 3.15.4): just `uv python pin 3.15.4` and test.
 
 ## 2. Packages (rule 2)

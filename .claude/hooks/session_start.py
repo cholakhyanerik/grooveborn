@@ -5,7 +5,7 @@
 - The instruction files' size (rule 17), and that Claude and Gemini share one setup.
 - Leftovers: uncommitted files and unpushed commits (rules 8, 10).
 - CI: the last workflow run (rule 11).
-- TASKS.md: the card in progress and the next cards (rule 5).
+- TASKS.md: the epic in progress and the next ones (rule 5).
 
 Lines that need work start with `ACTION`. Checks that need the network stay quiet when offline. Antigravity gives Gemini
 the same report through `antigravity_hooks.py`.
@@ -147,13 +147,14 @@ def tasks_status() -> list[str]:
         text = (ROOT / "TASKS.md").read_text(encoding="utf-8")
     except OSError:
         return ["ACTION (rule 5): TASKS.md is missing: create the board."]
-    def cards(section: str) -> list[str]:
+
+    def epics(section: str) -> list[str]:
         match = re.search(rf"^## {section}\b(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
         return re.findall(r"^### (GB-\d+ · .+)$", match.group(1), re.MULTILINE) if match else []
-    doing, todo = cards("In Progress"), cards("To Do")
-    lines = [f"In progress: {c}" for c in doing]
-    lines += [f"Next: {c}" for c in todo[:3]]
-    return lines or ["TASKS.md: no cards in To Do"]
+
+    lines = [f"In progress (complete it first): {epic}" for epic in epics("In Progress")]
+    lines += [f"Next epic: {epic}" for epic in epics("To Do")[:3]]
+    return lines or ["TASKS.md: no epics in To Do"]
 
 
 def attempt(check: Callable[[], str | list[str]]) -> list[str]:

@@ -29,6 +29,7 @@ class Context(QObject):
         self.open_clip = ""
         self.snap = 1.0  # beats; 0 = off
         self.tool = "select"
+        self.punch = False  # record only inside the loop region; not kept: a forgotten one would cut the next song's takes
         self.clipboard: list[dict] = []
         self.plugins = None  # PluginRegistry (set by the main window)
         doc.subscribe(self._on_doc)

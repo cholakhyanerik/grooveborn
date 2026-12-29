@@ -55,7 +55,7 @@ Step sequencer for drums with a built-in drum kit
 Two-oscillator synthesizer with filter, envelopes and presets
 Sampler: play any sound chromatically
 Piano roll with velocity, quantize and transpose
-Audio and MIDI recording with metronome and loop
+Audio and MIDI recording with metronome, count-in, loop and punch in/out
 Mixer with meters, sends, return tracks and a master chain
 EQ, compressor, limiter, delay, reverb, distortion, chorus
 Automation for volume, pan and every effect parameter
@@ -71,7 +71,7 @@ Interface in English, Russian and Armenian
 
 **Keywords (max 7):** DAW, music production, beat maker, synthesizer, step sequencer, audio recording, mixing
 
-**What's new in 0.2.1:** Separate a finished song into tracks: right-click an audio clip and choose vocals and instrumental, or vocals, drums, bass and other. It works offline, on your own computer, in the background; a song takes about a quarter of an hour. The buttons in questions and dialogs are now in the language of the app.
+**What's new in 0.3.0:** Better recording. Count-in: the metronome plays 1 or 2 bars before the recording starts (Transport → Count-In). Punch in/out (key P): only the loop region, marked in red, is recorded, and the new take replaces what the track had there; the song plays on before and after it, and one Undo brings the old take back. Recorded audio and notes now lie exactly where you played them. An empty audio track says how to record on it. Fixed: the metronome clicks correctly in 6/8, 7/8 and similar time signatures.
 
 ---
 
@@ -99,7 +99,7 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 Синтезатор с двумя осцилляторами, фильтром, огибающими и пресетами
 Сэмплер: играйте любым звуком по нотам
 Пианоролл с велосити, квантованием и транспонированием
-Запись аудио и MIDI с метрономом и циклом
+Запись аудио и MIDI с метрономом, отсчётом, циклом и врезкой (punch in/out)
 Микшер с индикаторами, посылами, возвратными дорожками и мастер-цепочкой
 Эквалайзер, компрессор, лимитер, дилэй, реверб, дисторшн, хорус
 Автоматизация громкости, панорамы и любых параметров эффектов
@@ -115,7 +115,7 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 
 **Ключевые слова:** DAW, создание музыки, биты, синтезатор, секвенсор, звукозапись, сведение
 
-**Что нового в 0.2.1:** Разделение готовой песни на дорожки: нажмите правой кнопкой на аудиоклип и выберите вокал и инструментал или вокал, ударные, бас и остальное. Работает без интернета, на вашем компьютере, в фоне; на песню уходит около четверти часа. Кнопки в вопросах и диалогах теперь на языке приложения.
+**Что нового в 0.3.0:** Записывать стало удобнее. Отсчёт: метроном играет 1 или 2 такта до начала записи (Транспорт → Отсчёт перед записью). Врезка, или punch in/out (клавиша P): записывается только область цикла, отмеченная красным, и новый дубль заменяет то, что было там на дорожке; до и после неё песня продолжает играть, а одна отмена возвращает прежнюю запись. Записанные звук и ноты теперь лежат точно там, где были сыграны. Пустая аудиодорожка подсказывает, как на неё записывать. Исправлено: метроном правильно щёлкает в размерах 6/8, 7/8 и подобных.
 
 ---
 
@@ -143,7 +143,7 @@ Grooveborn-ն արագ ու թեթև երաժշտական ստուդիա է Wind
 Երկու օսցիլյատորով սինթեզատոր՝ ֆիլտրով, կորերով և պրեսեթներով
 Սեմպլեր՝ նվագեք ցանկացած ձայնով ըստ նոտաների
 Պիանո-ռոլ՝ ուժգնությամբ, քվանտացմամբ և տրանսպոզիցիայով
-Աուդիո և MIDI ձայնագրում՝ մետրոնոմով և ցիկլով
+Աուդիո և MIDI ձայնագրում՝ մետրոնոմով, հետհաշվարկով, ցիկլով և Punch In/Out-ով
 Միքսեր՝ ցուցիչներով, ուղարկումներով, վերադարձի ուղիներով և մաստեր շղթայով
 Էկվալայզեր, կոմպրեսոր, լիմիտեր, դիլեյ, ռեվերբ, դիստորշն, քորուս
 Ձայնի, պանորամայի և էֆեկտների բոլոր պարամետրերի ավտոմատացում
@@ -159,4 +159,4 @@ DAWproject արտահանում՝ այլ ծրագրերում շարունակե
 
 **Բանալի բառեր:** DAW, երաժշտության ստեղծում, բիթեր, սինթեզատոր, սեքվենսեր, ձայնագրում, միքս
 
-**Ինչ նոր կա 0.2.1-ում:** Պատրաստի երգի բաժանում ուղիների․ սեղմեք մկնիկի աջ կոճակը աուդիո կլիպի վրա և ընտրեք վոկալ և նվագակցություն կամ վոկալ, թմբուկներ, բաս և մնացածը։ Աշխատում է առանց ինտերնետի, ձեր համակարգչում, ֆոնային ռեժիմում․ մեկ երգը տևում է մոտ քառորդ ժամ։ Հարցերի և պատուհանների կոճակներն այժմ հավելվածի լեզվով են։
+**Ինչ նոր կա 0.3.0-ում:** Ձայնագրելն ավելի հարմար է դարձել։ Հետհաշվարկ․ մետրոնոմը հնչում է 1 կամ 2 տակտ, նախքան ձայնագրումը կսկսվի (Նվագարկում → Հետհաշվարկ ձայնագրումից առաջ)։ Punch In/Out (P ստեղնը)․ ձայնագրվում է միայն ցիկլի տիրույթը՝ կարմիրով նշված, և նոր ձայնագրությունը փոխարինում է այն, ինչ ուղին ուներ այդ տեղում․ դրանից առաջ և հետո երգը շարունակում է հնչել, իսկ մեկ հետարկումը վերադարձնում է նախկին ձայնագրությունը։ Ձայնագրված աուդիոն և նոտաներն այժմ ճիշտ այնտեղ են, որտեղ նվագվել են։ Դատարկ աուդիո ուղին հուշում է, թե ինչպես ձայնագրել դրա վրա։ Ուղղվել է․ մետրոնոմը ճիշտ է հնչում 6/8, 7/8 և նման չափերում։

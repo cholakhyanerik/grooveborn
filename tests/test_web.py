@@ -64,6 +64,7 @@ NETWORK_DLLS = ("ws2_32", "winhttp", "wininet", "urlmon")  # what a ctypes load 
 # `test_the_privacy_policy_covers_every_setting` until the policy (all three languages) says what it keeps.
 SETTINGS_IN_POLICY = {
     "ui/language", "audio/asio", "audio/block", "audio/sr", "audio/input", "audio/output", "audio/click",
+    "audio/count_in",
     "midi/input", "export/format", "export/sr",
     "window/geometry", "window/state", "view/follow", "browser/folders", "dirs/projects", "dirs/samples",
     "dirs/export", "recent", "session/clean", "session/seen_demo",

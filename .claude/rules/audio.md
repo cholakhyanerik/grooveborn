@@ -2,12 +2,14 @@
 paths:
   - "src/grooveborn/audio/**"
   - "tests/test_engine.py"
+  - "tests/test_recording.py"
+  - "tests/sound_card.py"
   - "tests/test_block_time.py"
   - "tests/test_stems.py"
   - "tests/test_plugins.py"
   - "tests/mock_plugins.py"
 trigger: model_decision
-description: "Read before you open or change src/grooveborn/audio/**, tests/test_engine.py, tests/test_block_time.py, tests/test_stems.py, tests/test_plugins.py, tests/mock_plugins.py: Audio engine, DSP and plug-ins (rules 3, 4, 9)"
+description: "Read before you open or change src/grooveborn/audio/**, tests/test_engine.py, tests/test_recording.py, tests/sound_card.py, tests/test_block_time.py, tests/test_stems.py, tests/test_plugins.py, tests/mock_plugins.py: Audio engine, DSP and plug-ins (rules 3, 4, 9)"
 ---
 
 # Audio engine, DSP and plug-ins (rules 3, 4, 9)
@@ -39,6 +41,33 @@ description: "Read before you open or change src/grooveborn/audio/**, tests/test
   (`Project.clip_end()`, `Project.audio_seconds_between()`); `warp.py` holds the stretch/repitch DSP.
 - A loop shorter than `MIN_LOOP` samples isn't looped: every pass splits the block, and each piece renders alone.
 - A clip's `source_offset` may be negative (imports): silence until the audio begins, never a negative index.
+- A beat is rounded to a sample, at most tempos often up, so the beat of a sample may lie just behind the one that was meant.
+  Whoever cuts or begins something at a sample asks for the beat that was meant (`Recorder._beat()`). Test at 125, 140 and 174 BPM:
+  at 120 nothing is rounded.
+- Playing from behind the loop region goes on: only what reaches the loop's end from inside goes back.
+- The metronome clicks each beat of the signature (`4 / denominator` beats). A beat's sample may be rounded up, so
+  `Snapshot.beat()` of it lies just behind it: look for the first click from the beat before (`_metronome()`).
+
+## Recording (`audio/recording.py`, `Engine.start_recording()` … `stop_recording()`)
+- The count-in is no part of the song: `play(count_in_bars)` sets a `CountIn`, and `process()` renders clicks and live notes
+  while the position waits. The block in which it ends is rendered in two parts, so the music starts on its own sample.
+- A `Take` is made of passes: as long as the transport runs on in one tempo, one. A jump of the playhead (a click on the ruler is
+  enough) begins a new run of them, and each run becomes a `Piece`. Another tempo (`retime()`) only begins a new pass: the notes of
+  the run stay together, its audio becomes a `Sound` for each tempo. All of them play one audio file. Never compute a position
+  from "where the take began plus the time since".
+- Where a sound lies: `Take.moves()` and `capture()` note when their blocks came. A callback may be late, never early, so the
+  earliest of 2 s tells the time, for the output and the input (`_origin()`); one callback alone may be milliseconds off. They are
+  looked up where the sound begins, not where the pass does: a stream may lose samples in a long lead-in. Both sound cards'
+  latency is added at the end (`_round_trip()`).
+- Raw notes and frames are kept, and cut to the punch region only in `finish()`: the region may still be moved.
+- Keys come from the UI thread and the MIDI input's: `Take._keys` is a lock for them, which no audio callback takes.
+- `RecordingResult.audio` has up to `HANDLE` (2 s) more on both sides: an attack before the first beat can be pulled out of the
+  clip's edge. Notes up to `EARLY` (0.12 s) before the start are moved onto it.
+- Punch: the loop region is `Take.punch` and doesn't loop meanwhile. The tracks of the take are silent inside it (`outside()`
+  for audio; notes that begin there aren't played, but every note's end is). `take_over` says when the input has caught all of
+  it; then the window ends the take and the song plays on.
+- Tests: `tests/sound_card.py` is a card whose input hears its output, with a clock of its own. A click that goes round has to
+  come back on its sample.
 
 ## Solo, buses and exports
 - Solo on a bus: the tracks that feed it are heard only through it (`TrackRuntime.direct`), and a soloed track with all

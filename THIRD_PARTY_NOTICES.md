@@ -61,4 +61,4 @@ NumPy, written after Stem Fission's code. Both are under the MIT licence:
   out, and the app then hides its ASIO setting. Run from source on Windows, sounddevice's own package has the ASIO-enabled
   DLL, which is used only when the user enables ASIO in the audio settings. ASIO is a trademark and software of Steinberg Media
   Technologies GmbH; the ASIO SDK is offered under a free Steinberg licence agreement (for closed-source
-  products) or GPLv3. Before publishing a build with ASIO enabled, sign Steinberg's ASIO licence agreement (GB-42).
+  products) or GPLv3. Before publishing a build with ASIO enabled, sign Steinberg's ASIO licence agreement (GB-59).

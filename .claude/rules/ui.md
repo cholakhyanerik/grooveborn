@@ -3,9 +3,10 @@ paths:
   - "src/grooveborn/ui/**"
   - "src/grooveborn/app.py"
   - "tests/test_ui.py"
+  - "tests/test_recording.py"
   - "tests/test_separation.py"
 trigger: model_decision
-description: "Read before you open or change src/grooveborn/ui/**, src/grooveborn/app.py, tests/test_ui.py, tests/test_separation.py: User interface (rules 3, 14, 15)"
+description: "Read before you open or change src/grooveborn/ui/**, src/grooveborn/app.py, tests/test_ui.py, tests/test_recording.py, tests/test_separation.py: User interface (rules 3, 14, 15)"
 ---
 
 # User interface (rules 3, 14, 15)
@@ -42,13 +43,17 @@ description: "Read before you open or change src/grooveborn/ui/**, src/groovebor
 - Filling a widget must not look like a click: `QListWidget.itemChanged` also comes from `setSizeHint()` or `setText()`,
   and switched effects off. Block the widget's signals while it is filled.
 - A drag holds its edit open from press to release (`doc.begin()` before its first change, or Undo doesn't know of it). A
-  dialog or menu that opens meanwhile gets the release, so `MainWindow._let_go()` ends drags when the window loses the
+  dialog or menu that opens meanwhile gets the release, so `MainWindow.let_go()` ends drags when the window loses the
   focus and at the next tick without a mouse button. Hence: only a held button may keep an edit open across events, no
   dialog or other event loop runs inside `with doc.edit(…)`, and a view with drags has a `let_go()`.
 - During a drag, shortcuts still work: what it holds (a track, a clip) may be deleted at the next mouse move.
 - Opening a file (`MainWindow.load()`, DAWproject import) either works or changes nothing: the open project, its view and
   playhead stay, what was unpacked is removed, and `open_error_text()` says why in the user's language. Every way to
   another project goes through `_confirm_discard()` (which ends a recording first), `_halt()` and `_switch_to()`.
+- Recording is `ui/recording.py` (`Recorder`): what is recorded, the count-in, punch, and the clips a take becomes (one step of
+  Undo; a punched take cuts its region out first, `Document.clear_range()`). A punched take ends by itself in `tick()`, but not
+  while a drag holds an edit open. Whatever changes the engine under a take (another project, audio settings) ends it first.
+  A take is never thrown away: a full disk asks for another place, deleted tracks get a new one.
 - After scope `all` nothing a view held is valid any more: drags end, and boxes show the new value even with the focus.
 - The arrangement's clipboard holds the patterns and samples its clips play: a cut removes an unused pattern, and
   another project has neither (or a different pattern under the same id).
@@ -83,6 +88,8 @@ description: "Read before you open or change src/grooveborn/ui/**, src/groovebor
 - Colours from files go into stylesheets only as `QColor(c).name()`, after `core.model.safe_color()`.
 
 ## Layout and painting pitfalls
+- The transport bar has to fit on 1366 pixels in all three languages, or Qt hides its end (CPU, level meter). It is nearly full
+  in Russian: `test_the_whole_transport_bar_fits_on_a_small_laptop`.
 - An exception in a `paintEvent` can end the process (Qt aborts with an active painter), not just show an error: no
   division, `int()` or list access there on a value that `core/validate.py` hasn't bounded.
 - Qt counts pixels in 32 bits (`setRange`, widget sizes at most 16.7 million): bound what is computed from beats.

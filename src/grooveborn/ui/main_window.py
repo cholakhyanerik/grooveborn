@@ -36,10 +36,8 @@ from grooveborn.core.model import (
     INSTRUMENT,
     AudioClip,
     MidiClip,
-    Note,
     Pattern,
     Project,
-    Sample,
     new_id,
     safe_file_stem,
 )
@@ -54,6 +52,7 @@ from grooveborn.ui.dialogs import AboutDialog, AudioSettingsDialog, ExportDialog
 from grooveborn.ui.mixer import MixerPanel
 from grooveborn.ui.piano_roll import PianoRollPanel
 from grooveborn.ui.plugins_ui import PluginEditor, ScanWorker, fill_plugin_menu, report_plugin_error
+from grooveborn.ui.recording import Recorder
 from grooveborn.ui.separation import SeparationPanel
 from grooveborn.ui.step_seq import StepSeqPanel
 from grooveborn.ui.transport import TransportBar
@@ -151,9 +150,10 @@ class MainWindow(QMainWindow):
         self.button_texts = ButtonTexts(self)
         QApplication.instance().installTranslator(self.button_texts)
 
+        self.recorder = Recorder(self, lambda: app_dir("recordings"))
         self.actions_: dict[str, QAction] = {}
         self._make_actions()
-        self.transport = TransportBar(ctx, self.actions_, self)
+        self.transport = TransportBar(ctx, self.actions_, self.recorder.count_menu, self)
         self.transport.setObjectName("transport")
         self.addToolBar(self.transport)
 
@@ -271,9 +271,10 @@ class MainWindow(QMainWindow):
         a("separate", tr("menu.separate"), self.separate_selected)
         a("play", tr("menu.play"), self.toggle_play, "Space", icon_name="play")
         a("stop", tr("menu.stop"), self.stop, "Return", icon_name="stop")
-        a("record", tr("menu.record"), self.toggle_record, "R", checkable=True, icon_name="record")
+        a("record", tr("menu.record"), self.recorder.toggle, "R", checkable=True, icon_name="record")
         a("to_start", tr("menu.to_start"), lambda: self.seek(0.0), "Home", icon_name="start")
         a("loop", tr("menu.loop"), self.set_loop, "L", checkable=True, icon_name="loop")
+        a("punch", tr("menu.punch"), self.recorder.set_punch, "P", checkable=True, icon_name="punch")
         a("metronome", tr("menu.metronome"), self.set_metronome, "M", checkable=True, icon_name="metronome")
         a("keyboard", tr("menu.keyboard"), self.set_piano, "Ctrl+K", checkable=True, icon_name="keyboard")
         a("tool_select", tr("tool.select"), lambda: self.ctx.set_tool("select"), "V")
@@ -333,8 +334,10 @@ class MainWindow(QMainWindow):
         m.addAction(tr("menu.delete_track"), self.delete_track, "Ctrl+Delete")
 
         m = mb.addMenu(tr("menu.transport"))
-        for k in ("play", "stop", "record", "to_start", None, "loop", "metronome", "keyboard"):
+        for k in ("play", "stop", "record", "to_start", None, "loop", "punch", "metronome"):
             m.addAction(A[k]) if k else m.addSeparator()
+        m.addMenu(self.recorder.count_menu)
+        m.addAction(A["keyboard"])
         m.addSeparator()
         m.addAction(tr("menu.panic"), self.engine.panic)
 
@@ -458,6 +461,7 @@ class MainWindow(QMainWindow):
         p = self.doc.project
         self.ctx.store.keep_only({s.path for s in p.samples.values()})
         self._beside.clear()
+        self.recorder.new_project()
         self.ctx.selected_track = p.tracks[0].id if p.tracks else ""
         self.engine.live_target = self.ctx.selected_track
         self.engine.set_position(0.0)
@@ -601,6 +605,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, APP_NAME, tr("msg.asio_restart"))
         self.engine.metronome_gain = v["click"]
         self.engine.input_device = v["input"]
+        if self.engine.recording:  # its positions count in the old sample rate, and its microphone may be another one
+            self.recorder.finish()
         playing = self.engine.playing
         self.engine.stop()
         if v["sr"] != self.engine.sr:
@@ -631,7 +637,7 @@ class MainWindow(QMainWindow):
             self.engine.note(tid, False, d1)
 
     # ---- periodic UI update -----------------------------------------------------------------------
-    def _let_go(self) -> None:
+    def let_go(self) -> None:
         """End a drag whose release went elsewhere: to a dialog (F1, Ctrl+S), a menu, another program. Its edit would stay
         open, and nothing that is done after it would be shown, played or undone; or the view would go on dragging
         without a button."""
@@ -643,12 +649,13 @@ class MainWindow(QMainWindow):
     def changeEvent(self, e) -> None:
         super().changeEvent(e)
         if e.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
-            self._let_go()  # a dialog of the system never tells Qt about the release
+            self.let_go()  # a dialog of the system never tells Qt about the release
 
     def _tick(self) -> None:
         if QApplication.mouseButtons() == Qt.MouseButton.NoButton:
-            self._let_go()  # a menu took it: the window stays active
+            self.let_go()  # a menu took it: the window stays active
         eng = self.engine
+        self.recorder.tick()
         levels = eng.meters()
         self.transport.tick(levels.get("master"))
         beat = eng.beat()
@@ -699,22 +706,24 @@ class MainWindow(QMainWindow):
 
     # ---- transport -----------------------------------------------------------------------------------
     def toggle_play(self) -> None:
-        if self.engine.playing:
-            if self.engine.recording:
-                self._finish_recording()
-            self.engine.stop()
-        else:
-            self.engine.play()
-        self.transport.set_playing(self.engine.playing, self.actions_["play"])
+        if not self.engine.playing:
+            self.start_playing()
+            return
+        self._halt()
+        if self.engine.recording:
+            self.recorder.finish()
+
+    def start_playing(self, count_in_bars: int = 0) -> None:
+        self.engine.play(count_in_bars)
+        self.transport.set_playing(True, self.actions_["play"])
 
     def stop(self) -> None:
-        if self.engine.recording:
-            self._finish_recording()
         if not self.engine.playing:
             p = self.doc.project
             self.seek(p.loop_start if p.loop_enabled and self.engine.beat() > p.loop_start + 1e-6 else 0.0)
-        self.engine.stop()
-        self.transport.set_playing(False, self.actions_["play"])
+        self._halt()
+        if self.engine.recording:  # after the music: it may have to ask where to save the take
+            self.recorder.finish()
 
     def seek(self, beat: float) -> None:
         self.engine.set_position(beat)
@@ -794,82 +803,6 @@ class MainWindow(QMainWindow):
                     self.engine.note(tid, False, pitch)
             return True
         return super().eventFilter(obj, e)
-
-    # ---- recording -------------------------------------------------------------------------------
-    def toggle_record(self, on: bool) -> None:
-        if not on:
-            if self.engine.recording:
-                self._finish_recording()
-            return
-        p = self.doc.project
-        audio = [t for t in p.tracks if t.kind == AUDIO and t.arm]
-        midi = {t.id for t in p.tracks if t.kind == INSTRUMENT and t.arm}
-        sel = self.ctx.track()
-        if not audio and not midi and sel:
-            if sel.kind == INSTRUMENT:
-                midi = {sel.id}
-            elif sel.kind == AUDIO:
-                audio = [sel]
-        if not audio and not midi:
-            QMessageBox.information(self, APP_NAME, tr("msg.arm_first"))
-            self._set_record_checked(False)
-            return
-        self._rec_audio_tracks = [t.id for t in audio]
-        err = self.engine.start_recording(bool(audio), midi)
-        if err:
-            self.message(tr("msg.no_input", err=err[:160]))
-            if not midi:
-                self.engine.stop_recording()
-                self._set_record_checked(False)
-                return
-        if not self.engine.playing:
-            self.engine.play()
-            self.transport.set_playing(True, self.actions_["play"])
-        self.message(tr("msg.recording"))
-
-    def _set_record_checked(self, on: bool) -> None:
-        a = self.actions_["record"]
-        a.blockSignals(True)
-        a.setChecked(on)
-        a.blockSignals(False)
-
-    def _finish_recording(self) -> None:
-        import soundfile as sf
-
-        res = self.engine.stop_recording()
-        self._set_record_checked(False)
-        p = self.doc.project
-        beat_of = self.engine.sample_to_beat
-        sr = self.engine.sr
-        with self.doc.edit(tr("menu.record"), "content"):
-            if res.audio is not None and len(res.audio) > sr // 20:
-                path = app_dir("recordings") / f"rec-{new_id()}.wav"
-                sf.write(str(path), res.audio, sr, subtype="PCM_24")
-                self.ctx.store.put(str(path), res.audio.astype("float32"))
-                s = Sample(new_id(), f"Rec {len(p.samples) + 1}", str(path))
-                p.samples[s.id] = s
-                for tid in getattr(self, "_rec_audio_tracks", []):
-                    t = p.track(tid)
-                    if t:
-                        start = beat_of(res.start_sample)
-                        t.clips.append(AudioClip(new_id(), s.id, start, 0.0, len(res.audio) / sr,
-                                                 source_bpm=p.tempo_map().bpm_at(start)))
-            by_track: dict[str, list] = {}
-            for tid, pitch, st, en, vel in res.notes:
-                b0 = beat_of(st)
-                by_track.setdefault(tid, []).append((pitch, b0, beat_of(en) - b0, vel))
-            bpb = p.beats_per_bar()
-            for tid, notes in by_track.items():
-                t = p.track(tid)
-                if not t:
-                    continue
-                start = math.floor(min(n[1] for n in notes) / bpb) * bpb
-                end = math.ceil(max(n[1] + n[2] for n in notes) / bpb + 1e-9) * bpb
-                pat = Pattern(new_id(), f"Rec {len(p.patterns) + 1}", end - start,
-                              [Note(pt, s0 - start, max(0.03, ln), v) for pt, s0, ln, v in notes])
-                p.patterns[pat.id] = pat
-                t.clips.append(MidiClip(new_id(), pat.id, start, end - start))
-        self.message(tr("msg.recorded"))
 
     # ---- tracks -------------------------------------------------------------------------------------
     def _insert_index(self) -> int:

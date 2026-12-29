@@ -62,6 +62,29 @@ def test_duplicate_links_and_make_unique():
     assert doc.project.find_clip(d)[1].pattern_id != c.pattern_id
 
 
+def test_clear_range_cuts_only_what_lies_inside():
+    doc = Document()  # 120 BPM: a beat is half a second
+    synth, audio = doc.add_track(INSTRUMENT, "synth"), doc.add_track(AUDIO)
+    sample = doc.add_sample("a.wav", "a")
+    around = doc.add_midi_clip(synth.id, 0.0, 16.0, [Note(60, 5.0, 1.0)])
+    before, across, muted, inside = (doc.add_audio_clip(audio.id, sample, start, 1.0) for start in (0.0, 3.0, 4.5, 5.0))
+    muted.muted = True
+    long = doc.add_audio_clip(audio.id, sample, 7.0, 4.0)
+    doc.clear_range(synth.id, 4.0, 8.0)
+    doc.clear_range(audio.id, 4.0, 8.0, fade=0.01)
+    doc.clear_range("gone", 4.0, 8.0)
+
+    left, right = sorted(synth.clips, key=lambda c: c.start)
+    assert (left.id, left.start, left.length) == (around.id, 0.0, 4.0)
+    assert (right.start, right.length, right.offset) == (8.0, 8.0, 8.0)
+    clips = {c.id: c for c in audio.clips}
+    assert before.id in clips and muted.id in clips and inside.id not in clips and long.id not in clips
+    assert (clips[across.id].duration, clips[across.id].fade_out) == (0.5, 0.01)
+    rest = next(c for c in audio.clips if c.start == 8.0)
+    assert (rest.source_offset, rest.duration, rest.fade_in) == (0.5, 3.5, 0.01)
+    assert len(clips) == 4
+
+
 def test_split_clip():
     doc = Document()
     t = doc.add_track(INSTRUMENT, "synth")

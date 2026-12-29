@@ -4,6 +4,43 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.3.0] - 2026-12-29
+
+### Added
+- **Count-in**: 1 or 2 bars of metronome before a recording starts (Transport → Count-In, or the arrow at the metronome button).
+  The position display counts the beats down (GB-51).
+- **Punch in/out** (`P`): only the loop region is recorded, and the take replaces what the track had there. The song plays on before
+  and after it, and one Undo brings the old take back (GB-51).
+- A take shows on its track while it grows, and an empty audio track says how to record on it (GB-51).
+- The clip of an audio take can be pulled out by up to 2 seconds on each side: an attack that came a little early isn't lost
+  (GB-51).
+
+### Changed
+- The metronome clicks every beat of the time signature: six in a bar of 6/8, seven in 7/8.
+- With the loop on, playing from behind the loop region goes on from there.
+
+### Fixed
+- Takes lie where they were played. They were placed by the moment the recording was started, some milliseconds off (GB-51).
+- After a click on the ruler or another tempo in the middle of a recording, the rest of the take landed in the wrong place. Now each
+  part lies where it was played (GB-51).
+- A recording that couldn't be written (a full disk) was lost; now you can choose another place for it. One whose track was deleted
+  meanwhile gets a new track.
+- The metronome's accent wandered away from the first beat in 7/8 and other odd bars, and a click could be missing right where playing
+  started.
+- With the loop on, playing from behind the loop played a moment there and then jumped into it.
+- A note held while the loop started over was recorded with almost no length.
+- New audio settings in the middle of a recording spoiled the take; now they end it first.
+- "Recording added" was shown even when nothing had been recorded.
+- Ending a recording while dragging a clip put both into one step of Undo.
+- Some trimmed audio clips played one sample early.
+- In Armenian and Russian the level meter didn't fit into the window on screens 1366 pixels wide.
+
+### Developer
+- TASKS.md is a board of epics now: each one is a large, finished part of the project that one session completes (`test_tasks.py`).
+- The end of a long recording is quicker: 10 minutes of audio take 0.3 s less.
+- `tests/sound_card.py`: a sound card without hardware whose input hears its output. The time of an audio block stays the same
+  (1.24 ms of 10.7 in the demo, 1.26 before) (GB-51).
+
 ## [0.2.1] - 2026-12-29
 
 Store: submitted on 2026-12-29, the first version that its tag sent there by itself.
@@ -394,6 +431,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.3.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.13...v0.2.0
 [0.1.13]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.12...v0.1.13

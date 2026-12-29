@@ -54,6 +54,11 @@ def to_stereo(data: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(data[:, :2])
 
 
+def _mono(stereo: np.ndarray) -> np.ndarray:
+    """The mean of both channels; `mean(axis=1)` takes five times as long."""
+    return (stereo[:, 0] + stereo[:, 1]) * np.float32(0.5)
+
+
 class SampleStore:
     """Thread-safe cache: path -> SampleData at the current engine sample rate."""
 
@@ -111,7 +116,7 @@ class SampleStore:
                 raw = np.nan_to_num(raw, nan=0.0, posinf=1.0, neginf=-1.0)
             stereo = dsp.resample(to_stereo(raw), src_sr, self.sr)
             sd = SampleData(np.ascontiguousarray(stereo, np.float32), self.sr, src_sr, ch,
-                            dsp.peaks(stereo.mean(axis=1)))
+                            dsp.peaks(_mono(stereo)))
         except Exception:  # unreadable, damaged or too big: the clip stays silent and the window lists it
             with self._lock:
                 self._failed.add(path)
@@ -124,7 +129,7 @@ class SampleStore:
     def put(self, path: str, frames: np.ndarray, source_sr: int | None = None) -> SampleData:
         """Register in-memory audio (recordings, generated sounds)."""
         sd = SampleData(np.ascontiguousarray(frames, np.float32), self.sr, source_sr or self.sr, 2,
-                        dsp.peaks(frames.mean(axis=1)))
+                        dsp.peaks(_mono(frames)))
         with self._lock:
             self._cache[path] = sd
             self._failed.discard(path)

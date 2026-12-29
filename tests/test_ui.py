@@ -1639,7 +1639,7 @@ def test_a_recording_ends_before_another_project_opens(window, monkeypatch):
     """It went on, and its take landed in the new project; closing the window lost it without a word."""
     w, _app = window
     finished = []
-    monkeypatch.setattr(w, "_finish_recording", lambda: (finished.append(w.doc.project), setattr(w.engine, "recording", False)))
+    monkeypatch.setattr(w.recorder, "finish", lambda: (finished.append(w.doc.project), setattr(w.engine, "recording", False)))
     w.doc.dirty = False
     w.engine.recording = True
     assert w._confirm_discard() and finished == [w.doc.project] and not w.engine.playing
@@ -2020,3 +2020,383 @@ def test_what_a_crash_left_of_a_separation_is_swept(tmp_path):
     os.utime(old, (1.0, 1.0))
     sweep_cache(tmp_path)
     assert not old.exists() and new.exists()
+
+
+@pytest.fixture
+def studio(other_project, monkeypatch, slot_errors):
+    """(window, sound card) with a song of one audio and one synth track, both with a clip of eight bars, at 120 BPM."""
+    import numpy as np
+    from sound_card import SoundCard
+
+    from grooveborn.core.document import Document
+    from grooveborn.core.model import AUDIO, INSTRUMENT, Note
+
+    w = other_project
+    monkeypatch.setattr(w.engine, "latency", 0.0)
+    card = SoundCard(w.engine, monkeypatch)
+    song = Document()
+    song.add_track(AUDIO, name="Voice")
+    synth = song.add_track(INSTRUMENT, "synth", name="Keys")
+    song.add_midi_clip(synth.id, 0.0, 32.0, [Note(48, float(k), 0.5) for k in range(32)])
+    w.doc.reset(song.project)
+    w._after_load()
+    w.ctx.store.put("old.wav", np.full((16 * w.engine.sr, 2), 0.1, np.float32))
+    voice = w.doc.project.tracks[0]
+    w.doc.add_audio_clip(voice.id, w.doc.add_sample("old.wav", "old"), 0.0, 16.0)
+    yield w, card
+    if w.engine.recording:
+        w.recorder.finish()
+    w.stop()
+    w.actions_["punch"].setChecked(False)
+    w.ctx.punch = False
+    w.recorder.set_count_in(0)
+
+
+def _set_region(w, first: float, last: float) -> None:
+    with w.doc.edit("undo.loop", "transport"):
+        w.doc.project.loop_start, w.doc.project.loop_end = first, last
+
+
+def test_a_punched_take_replaces_the_region_and_one_undo_brings_it_back(studio):
+    w, card = studio
+    voice, keys = w.doc.project.tracks
+    with w.doc.edit("undo.edit_clips", "structure"):
+        voice.arm = keys.arm = True
+    _set_region(w, 4.0, 8.0)
+    w.actions_["punch"].trigger()
+    before = w.doc.project.to_dict()
+    w.actions_["record"].trigger()
+    assert w.engine.recording and w.engine.playing
+    card.run_to(5.0)
+    w.engine.note(keys.id, True, 72, 0.5)
+    card.run_to(6.0)
+    w.engine.note(keys.id, False, 72)
+    w._tick()
+    w.grab()  # the take grows on both tracks
+    assert w.engine.recording
+    card.run_to(9.0)
+    w._tick()
+    assert not w.engine.recording and not w.actions_["record"].isChecked()
+    assert w.engine.playing, "the song goes on behind the punch-out"
+
+    voice, keys = w.doc.project.tracks
+    old, new, rest = sorted(voice.clips, key=lambda c: c.start)
+    assert [round(w.doc.project.clip_end(c), 4) for c in (old, new, rest)] == [4.0, 8.0, 32.0]
+    assert (new.start, rest.start, rest.source_offset) == (4.0, 8.0, 4.0) and new.source_offset > 1.9
+    assert old.sample_id == rest.sample_id != new.sample_id
+    assert Path(w.doc.project.samples[new.sample_id].path).is_file()
+    first, played, last = sorted(keys.clips, key=lambda c: c.start)
+    assert (first.length, played.start, played.length, last.start, last.offset) == (4.0, 4.0, 4.0, 8.0, 8.0)
+    note, = w.doc.project.patterns[played.pattern_id].notes
+    assert note.pitch == 72 and note.start == pytest.approx(1.0, abs=0.03) and note.length == pytest.approx(1.0, abs=0.03)
+
+    w.undo()
+    assert w.doc.project.to_dict() == before
+    w.redo()
+    assert len(w.doc.project.tracks[0].clips) == 3
+
+
+def test_a_take_without_punch_lies_over_the_bars_it_was_played_in(studio):
+    w, card = studio
+    keys = w.doc.project.tracks[1]
+    w.ctx.select_track(keys.id)  # nothing is armed: the selected track is recorded
+    w.seek(4.0)
+    w.actions_["record"].trigger()
+    card.run_to(5.0)
+    w.engine.note(keys.id, True, 72)
+    card.run_to(9.5)
+    w.actions_["record"].trigger()
+    assert w.engine.playing and not w.engine.recording
+    old, new = w.doc.project.tracks[1].clips
+    assert (old.start, old.length) == (0.0, 32.0) and (new.start, new.length) == (4.0, 8.0)
+    assert len(w.doc.project.tracks[0].clips) == 1
+
+
+def test_the_count_in_shows_counts_and_can_be_called_off(studio):
+    from grooveborn.i18n import tr
+
+    w, card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    off, one, two = w.recorder.count_menu.actions()
+    assert off.isChecked() and w.settings.value("audio/count_in", 0, type=int) == 0
+    two.trigger()
+    assert w.settings.value("audio/count_in", 0, type=int) == 2
+    one.trigger()
+    assert one.isChecked() and not two.isChecked() and w.settings.value("audio/count_in", 0, type=int) == 1
+    w.actions_["record"].trigger()
+    assert w.status_msg.text() == tr("msg.count_in")
+    w._tick()
+    assert w.transport.pos_label.text() == "– 4" and w.engine.beat() == 0.0
+    card.run(3)
+    w.actions_["record"].trigger()
+    assert not w.engine.playing and not w.engine.recording and w.status_msg.text() == tr("msg.nothing_recorded")
+    assert not w.doc.can_undo() or w.doc.undo_label() != "menu.record"
+    w._tick()
+    assert w.transport.pos_label.text() == "1.1.000"
+    w.actions_["play"].trigger()  # playing alone never counts
+    assert w.engine.playing and w.engine.count_beats == 0
+
+
+def test_punch_needs_a_region_and_a_playhead_before_it(studio):
+    from grooveborn.i18n import tr
+
+    w, _card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    _set_region(w, 0.0, 0.0)
+    w.seek(9.0)
+    w.actions_["punch"].trigger()
+    assert (w.doc.project.loop_start, w.doc.project.loop_end) == (8.0, 24.0)
+    w.seek(24.0)
+    w.actions_["record"].trigger()
+    assert not w.engine.recording and not w.engine.playing and not w.actions_["record"].isChecked()
+    assert w.status_msg.text() == tr("msg.punch_passed")
+
+
+def test_a_punched_take_waits_for_the_end_of_a_drag(studio):
+    """Its edit would become part of the drag's."""
+    w, card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    _set_region(w, 0.0, 1.0)
+    w.actions_["punch"].trigger()
+    w.actions_["record"].trigger()
+    card.run_to(1.1)
+    w.doc.begin("undo.edit_clips")
+    w.recorder.tick()
+    assert w.engine.recording
+    w.doc.commit("content")
+    w.recorder.tick()
+    assert not w.engine.recording
+
+
+def test_new_audio_settings_end_a_recording(studio, monkeypatch):
+    """The take went on with another sample rate, and all its positions were wrong."""
+    from types import SimpleNamespace
+
+    from grooveborn.ui import main_window
+
+    w, card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    values = {"output": None, "input": None, "sr": w.engine.sr, "block": w.engine.block, "midi": None, "click": 0.5,
+              "asio": False}
+    monkeypatch.setattr(main_window, "AudioSettingsDialog",
+                        lambda *_args: SimpleNamespace(exec=lambda: True, values=lambda: values))
+    monkeypatch.setattr(w.engine, "open_stream", lambda *_args: True)
+    w.actions_["record"].trigger()
+    card.run(5)
+    w.audio_settings()
+    assert not w.engine.recording and not w.actions_["record"].isChecked()
+
+
+def test_an_empty_audio_track_says_how_to_record(studio, monkeypatch):
+    from grooveborn.core.model import AUDIO
+    from grooveborn.ui.arrangement import ArrangementView
+
+    w, card = studio
+    hints = []
+    paint = ArrangementView._paint_hint
+    monkeypatch.setattr(ArrangementView, "_paint_hint",
+                        staticmethod(lambda p, y, vw: (hints.append(y), paint(p, y, vw))))
+    w.arrangement.viewport().grab()
+    assert hints == []  # both tracks have something
+    empty = w.doc.add_track(AUDIO, index=0)
+    w.arrangement.viewport().grab()
+    assert set(hints) == {w.arrangement.ry(w.arrangement.rows[0])}
+    hints.clear()
+    w.ctx.select_track(empty.id)
+    w.actions_["record"].trigger()
+    card.run(3)
+    w.arrangement.viewport().grab()
+    assert hints == []  # it is being recorded
+
+
+def _record(w, card, first: float, last: float) -> None:
+    """A take of the selected track from one beat to another."""
+    w.seek(first)
+    w.actions_["record"].trigger()
+    card.run_to(last)
+
+
+def test_a_click_on_the_ruler_during_a_punched_take_doesnt_harm_it(studio):
+    """The ruler moves the playhead at once. The take was then filled with what came later in the song."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    w, card = studio
+    voice = w.doc.project.tracks[0]
+    w.ctx.select_track(voice.id)
+    _set_region(w, 8.0, 12.0)
+    w.actions_["punch"].trigger()
+    _record(w, card, 0.0, 1.0)
+    w.arrangement.horizontalScrollBar().setValue(0)
+    QTest.mouseClick(w.arrangement.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(int(w.arrangement.bx(7.0)) + 1, 20))
+    assert w.engine.beat() == pytest.approx(7.0) and w.engine.recording
+    while w.engine.recording and w.engine.beat() < 20.0:
+        card.run(1)
+        w._tick()
+    assert w.engine.beat() < 12.3
+    old, new, rest = sorted(w.doc.project.tracks[0].clips, key=lambda c: c.start)
+    assert (new.start, w.doc.project.clip_end(new), rest.start) == (8.0, pytest.approx(12.0), 12.0)
+
+
+@pytest.mark.parametrize("bpm", [120.0, 125.0, 140.0, 174.0])
+def test_a_punched_take_replaces_exactly_the_notes_of_its_region(studio, bpm):
+    """Beats are rounded to samples. At most tempos the old note on the punch-in stayed, or the first one behind the
+    punch-out was lost."""
+    from grooveborn.core.timeline import clip_notes
+
+    w, card = studio
+    with w.doc.edit("tip.tempo", "transport"):
+        w.doc.project.bpm = bpm
+    keys = w.doc.project.tracks[1].id
+    w.ctx.select_track(keys)
+    w.actions_["punch"].trigger()
+    for first, last in ((1.0, 2.0), (3.0, 5.0), (7.0, 9.0)):
+        _set_region(w, first, last)
+        _record(w, card, first, first + 0.4)
+        w.engine.note(keys, True, 72)
+        while w.engine.recording:
+            card.run(1)
+            w._tick()
+        w.stop()
+    p = w.doc.project
+    old = sorted(round(start, 3) for clip in p.tracks[1].clips
+                 for start, _length, pitch, _velocity in clip_notes(clip, p.patterns[clip.pattern_id]) if pitch == 48)
+    assert old == [0.0, 2.0, 5.0, 6.0, *map(float, range(9, 32))]
+
+
+def test_the_tempo_box_doesnt_break_a_take_of_notes_apart(studio):
+    """Every step of it began another clip, and only those with new notes replaced the old ones."""
+    from grooveborn.core.timeline import clip_notes
+
+    w, card = studio
+    keys = w.doc.project.tracks[1].id
+    w.ctx.select_track(keys)
+    _set_region(w, 4.0, 8.0)
+    w.actions_["punch"].trigger()
+    _record(w, card, 0.0, 4.5)
+    w.engine.note(keys, True, 72)
+    card.run_to(6.0)
+    w.transport.bpm.setValue(121.0)
+    while w.engine.recording:
+        card.run(1)
+        w._tick()
+    p = w.doc.project
+    assert [(round(c.start, 6), round(c.length, 6)) for c in sorted(p.tracks[1].clips, key=lambda c: c.start)] == [
+        (0.0, 4.0), (4.0, 4.0), (8.0, 24.0)]
+    inside = [n for c in p.tracks[1].clips for n in clip_notes(c, p.patterns[c.pattern_id]) if 4.0 <= n[0] < 8.0]
+    (_start, length, pitch, _velocity), = inside
+    assert pitch == 72 and length == pytest.approx(3.5, abs=0.05)
+
+
+def test_a_take_whose_track_is_gone_gets_a_new_one(studio):
+    """It said "Recording added", but the take was on no track."""
+    from grooveborn.core.model import AUDIO, INSTRUMENT
+
+    w, card = studio
+    voice, keys = (t.id for t in w.doc.project.tracks)
+    for track in w.doc.project.tracks:
+        track.arm = True
+    _record(w, card, 0.0, 1.0)
+    w.engine.note(keys, True, 72)
+    card.run_to(2.0)
+    w.doc.remove_track(voice)
+    w.doc.remove_track(keys)
+    w.actions_["record"].trigger()
+    tracks = w.doc.project.tracks
+    assert [(t.kind, len(t.clips)) for t in tracks] == [(AUDIO, 1), (INSTRUMENT, 1)]
+    w.undo()
+    assert w.doc.project.tracks == []  # one step
+
+
+def test_a_take_that_cant_be_written_asks_for_another_place(studio, monkeypatch, tmp_path):
+    """On a full disk it was gone, and the song played on after Stop."""
+    from grooveborn.i18n import tr
+    from grooveborn.ui import recording
+
+    w, card = studio
+    w.ctx.select_track(w.doc.project.tracks[0].id)
+    said, answers = [], [str(tmp_path / "missing" / "take.wav"), str(tmp_path / "my.song"), ""]
+    monkeypatch.setattr(recording, "show_message", lambda _parent, _icon, text: said.append(text))
+    monkeypatch.setattr(recording.QFileDialog, "getSaveFileName", lambda *_args: (answers.pop(0), ""))
+    monkeypatch.setattr(w.recorder, "folder", lambda: tmp_path / "gone")  # writing there fails
+    _record(w, card, 0.0, 1.0)
+    w.stop()
+    assert said == [tr("msg.take_not_saved")] * 2 and not w.engine.playing
+    assert (tmp_path / "my.song.wav").is_file() and len(w.doc.project.tracks[0].clips) == 2
+    before = w.doc.project.to_dict()
+    _record(w, card, 0.0, 1.0)
+    w.stop()  # and now the user gives up
+    assert answers == [] and w.doc.project.to_dict() == before and not w.engine.recording
+
+
+def test_punch_ends_with_the_project_and_waits_for_the_end_of_a_take(studio):
+    from grooveborn.core.document import Document
+
+    w, card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    punch = w.actions_["punch"]
+    _record(w, card, 0.0, 0.5)
+    assert not punch.isEnabled()  # it would have changed only the picture
+    w.actions_["record"].trigger()
+    assert punch.isEnabled()
+    punch.trigger()
+    assert w.ctx.punch and punch.isChecked()
+    w.doc.reset(Document().project)
+    w._after_load()
+    assert not w.ctx.punch and not punch.isChecked()
+
+
+def test_recording_makes_the_region_that_undo_took_away(studio):
+    """R said that the playhead was past the region, at the very first beat."""
+    w, _card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    _set_region(w, 0.0, 0.0)
+    w.actions_["punch"].trigger()
+    w.undo()
+    assert w.doc.project.loop_end == 0.0
+    w.actions_["record"].trigger()
+    assert w.engine.recording and w.doc.project.loop_end == 16.0
+
+
+def test_the_end_of_a_take_isnt_part_of_a_drag(studio):
+    w, card = studio
+    w.ctx.select_track(w.doc.project.tracks[1].id)
+    _record(w, card, 0.0, 1.0)
+    w.engine.note(w.doc.project.tracks[1].id, True, 72)
+    card.run_to(2.0)
+    w.doc.begin("undo.edit_clips")
+    w.doc.project.tracks[0].clips[0].start = 1.0
+    w.actions_["record"].trigger()
+    assert not w.doc.in_transaction and w.doc.undo_label() == "menu.record"
+    w.undo()
+    assert w.doc.undo_label() == "undo.edit_clips" and w.doc.project.tracks[0].clips[0].start == 1.0
+
+
+def test_without_a_sound_card_nothing_is_counted(studio, monkeypatch):
+    """The count never ended, and the whole recording of the microphone was lost."""
+    w, _card = studio
+    w.ctx.select_track(w.doc.project.tracks[0].id)
+    w.recorder.set_count_in(2)
+    monkeypatch.setattr(w.engine, "stream", None)
+    w.actions_["record"].trigger()
+    assert w.engine.recording and w.engine.count_beats == 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the width is that of Windows' own font")
+@pytest.mark.parametrize("lang", ["hy", "ru", "en"])
+def test_the_whole_transport_bar_fits_on_a_small_laptop(window, lang):
+    """In Armenian and Russian the level meter fell off its end on a screen 1366 pixels wide."""
+    from grooveborn import i18n
+    from grooveborn.ui.transport import TransportBar
+
+    w, _app = window
+    before = i18n.language()
+    i18n.set_language(lang)
+    try:
+        bar = TransportBar(w.ctx, w.actions_, w.recorder.count_menu)
+        assert bar.sizeHint().width() <= 1366
+        w.ctx.changed.disconnect(bar.sync)
+        w.ctx.toolChanged.disconnect(bar._tool_changed)
+        bar.deleteLater()
+    finally:
+        i18n.set_language(before)

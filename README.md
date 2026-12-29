@@ -28,7 +28,7 @@ UI in Հայերեն · Русский · English</p>
 | Separate into tracks | Splits a finished song into vocals + instrumental, or vocals, drums, bass and other: right-click an audio clip. Runs on your own computer, offline, in the background; takes about 3.5 times the length of the music on a laptop |
 | Plug-ins | **VST3** and **CLAP** instruments and effects on Windows, macOS and Linux: scanning in a separate process (a crashing plug-in can't take the app down), native editor windows, parameters as knobs, automation, state saved in the project, offline export |
 | Audio drivers | WASAPI (default on Windows), **ASIO** (from source only: Options → Audio Settings, restart), Core Audio, ALSA/JACK/PulseAudio through PortAudio |
-| Recording | Audio from any input (latency-compensated), MIDI from a MIDI keyboard or the computer keyboard |
+| Recording | Audio from any input, MIDI from a MIDI keyboard or the computer keyboard; **count-in** of 1 or 2 bars; **punch in/out**: only the loop region is recorded and replaced, the song plays on around it. Takes lie where they were played, also after a jump of the playhead |
 | Files | Self-contained `.grooveborn` projects (zip with samples), autosave & crash recovery, import WAV/FLAC/OGG/MP3/AIFF and MIDI, export WAV 16/24/32f, FLAC, OGG, stems, MIDI, **DAWproject** (open in Bitwig, Studio One / Fender Studio Pro, Cubase) |
 | Speed | Lock-free audio thread, vectorised DSP (no per-sample Python loops), only visible items painted, waveform peak caches, Python 3.15 `lazy import` for a quick start |
 
@@ -55,7 +55,10 @@ uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 
 ## Using Grooveborn
 
-* **Space** play/pause · **Enter** stop (twice: back to start) · **R** record · **L** loop · **M** metronome
+* **Space** play/pause · **Enter** stop (twice: back to start) · **R** record · **L** loop · **P** punch in/out · **M** metronome
+* **Recording:** turn on ● on a track (or just select it), then press **R**. The arrow at the metronome button sets a count-in.
+* **One bad place in a take:** drag over it on the ruler, press **P**, start a little earlier and press **R**. Only that region is
+  recorded again; one Undo brings the old take back.
 * Double-click an empty spot on an instrument track to create a clip, double-click a clip to edit its notes.
 * **Ctrl+K** turns the computer keyboard into a piano (Z…M and Q…U, `[` `]` change octave).
 * Right-click any knob → *Show Automation Lane*. Click the lane to add points, right-click to delete.
@@ -75,10 +78,11 @@ uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 ```
 src/grooveborn/
   core/      model, document (snapshot undo), project files and what they may hold, MIDI, DAWproject, presets
-  audio/     engine (real-time + offline render), instruments, effects, DSP, samples, MIDI input,
+  audio/     engine (real-time + offline render), recording, instruments, effects, DSP, samples, MIDI input,
              warp (time-stretch / repitch), plugins/ (CLAP + VST3 hosts written with ctypes, scanner),
              stems/ (separates songs into tracks: a neural network in NumPy, in a process of its own)
-  ui/        main window, arrangement, piano roll, step sequencer, mixer, devices, browser, dialogs
+  ui/        main window, arrangement, piano roll, step sequencer, mixer, devices, browser,
+             recording, dialogs
   i18n.py, i18n_strings.py   translations (hy / ru / en)
 packaging/   PyInstaller spec, MSIX manifest + build script, icons
 store/       Microsoft Store listing texts and screenshots, and the script that sends them with a version
@@ -112,8 +116,8 @@ tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, pa
 
 ## Roadmap
 
-The road to 1.0 is the task board in [TASKS.md](TASKS.md): count-in and punch-in recording, pitch bend / mod
-wheel / sustain / MIDI learn, plug-in delay compensation and macOS/Linux downloads.
+The road to 1.0 is the board of epics in [TASKS.md](TASKS.md): pitch bend / mod wheel / sustain / MIDI learn, plug-in
+delay compensation, quicker big projects and macOS/Linux downloads.
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development

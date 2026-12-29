@@ -29,6 +29,8 @@ description: "Read before you open or change src/grooveborn/core/**, tests/test_
   (a held mouse button). `Document.serial` tells projects apart; ids don't: two versions of a song share them.
 - Copying a track or device gives it new ids: automation targets (`dev:<id>:<parameter>`) must follow.
 
+- `Document.clear_range()` cuts a hole into a track (a punched take): muted clips stay, linked patterns too.
+
 ## Time
 - `core/tempo.py` is the only place that converts beats ↔ seconds (exact maths for linear ramps).
   Use `Project.tempo_map()`; never a fixed `60 / bpm`.

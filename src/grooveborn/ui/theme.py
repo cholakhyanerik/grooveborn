@@ -26,6 +26,8 @@ QToolBar QLabel {{ background: transparent; }}
 QToolButton {{ background: {BG3}; border: 1px solid {LINE}; border-radius: 5px; padding: 3px 7px; }}
 QToolButton:hover {{ background: {BG4}; }}
 QToolButton:checked {{ background: {ACCENT}; color: #111; border-color: {ACCENT}; }}
+QToolButton[popupMode="1"] {{ padding-right: 17px; }}
+QToolButton::menu-button {{ border: none; border-left: 1px solid {LINE}; width: 12px; }}
 QToolButton#rec:checked {{ background: {REC}; border-color: {REC}; color: white; }}
 QPushButton {{ background: {BG3}; border: 1px solid {LINE}; border-radius: 5px; padding: 4px 10px; }}
 QPushButton:hover {{ background: {BG4}; }}

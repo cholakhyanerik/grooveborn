@@ -168,6 +168,12 @@ def icon(name: str, color: str = theme.TEXT, size: int = 32) -> QIcon:
         path.lineTo(21, 14)
         path.closeSubpath()
         p.drawPath(path)
+    elif name == "punch":  # a take between two brackets
+        p.drawEllipse(QPointF(16, 16), 5, 5)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(c, 2.4))
+        p.drawPolyline([QPointF(10, 7), QPointF(6, 7), QPointF(6, 25), QPointF(10, 25)])
+        p.drawPolyline([QPointF(22, 7), QPointF(26, 7), QPointF(26, 25), QPointF(22, 25)])
     elif name == "metronome":
         path = QPainterPath(QPointF(12, 6))
         path.lineTo(20, 6)
@@ -386,7 +392,7 @@ class LevelMeter(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.state = _MeterState()
-        self.setFixedSize(120, 16)
+        self.setFixedSize(68, 16)
 
     def feed(self, l: float, r: float) -> None:
         old = (self.state.l, self.state.r)

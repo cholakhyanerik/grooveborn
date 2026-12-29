@@ -40,11 +40,13 @@ src/grooveborn/
   core/         pure Python (no Qt, no audio): model (Project, Track, Clip, Device), document (snapshot undo +
                 change scopes), tempo (beats <-> seconds), timeline, devices (ParamSpec: every parameter),
                 validate (what a project file may hold), project_io (.grooveborn zip), midifile, dawproject, presets
-  audio/        engine (real-time callback + offline render), instruments, effects, dsp, warp (stretch/repitch),
-                samples (SampleStore, waveform peaks), drumgen, midi_in, plugins/ (VST3 + CLAP hosts in ctypes, scanner),
+  audio/        engine (real-time callback + offline render), recording (count-in, takes, punch), instruments, effects, dsp,
+                warp (stretch/repitch), samples (SampleStore, waveform peaks), drumgen, midi_in,
+                plugins/ (VST3 + CLAP hosts in ctypes, scanner),
                 stems/ (separates a song into tracks: a neural network in numpy, in a child process)
   ui/           main_window, arrangement, piano_roll, step_seq, mixer, devices, browser, dialogs, transport,
-                widgets, plugins_ui, separation, context (Document -> Engine -> views), theme (design tokens + stylesheet)
+                recording, widgets, plugins_ui, separation, context (Document -> Engine -> views),
+                theme (design tokens + stylesheet)
   i18n.py, i18n_strings.py   tr("key") and the hy / ru / en tables
 tests/          core, engine, block time, plug-in mocks, headless UI, i18n, packaging, website, Claude tooling
 packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
@@ -98,11 +100,14 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 4. **Never break what works.** Old `.grooveborn` files keep loading (bump `version` in `Project.to_dict()` and
    migrate in `from_dict`); device/parameter ids, JSON keys, shortcuts and menus stay. Tests stay green (the
    Stop hook runs them); every fix and feature gets a test. *Why:* users' projects and habits depend on it.
-5. **TASKS.md is the board.** Jira/Trello-style cards, as small as possible (`XS`/`S`). Every session: update
-   and improve the cards, delete finished ones, add new work. It must always be current.
-   *Why:* any session can pick up exactly where the last one stopped.
-6. **Bugs are fixed now.** A bug or defect found during a task is fixed in the same session, never filed as a
-   card. New features and improvements go to TASKS.md. *Why:* filed bugs pile up and ship to users.
+5. **TASKS.md is the board, and it holds epics,** as in Jira/Trello, not many small tasks. Missing? Create it.
+   - One epic = one large, finished part of the project, with everything that belongs to it: the goal, what to do, when it is
+     done. Its size: one session can complete it. "Task" in these rules means an epic.
+   - A session takes **one epic and completes all of it**, never half. A new project starts with the epics that lead to 1.0.
+   - Every session: update and improve the epics, delete finished ones, add new work. It must always be current.
+   *Why:* each session ends with something whole, and the next one starts from a clean board.
+6. **Bugs are fixed now.** A bug or defect found during a task is fixed in the same session, never filed.
+   New features and improvements go into an epic of TASKS.md. *Why:* filed bugs pile up and ship to users.
 7. **After every task:** CHANGELOG entry, version bump, README update, and improve this file or the matching
    `.claude/rules/` file. All in **English** (`finish-task`). *Why:* the docs stay as current as the code.
 8. **Commit and push after every task, without asking** (`finish-task`). Never force-push.
@@ -135,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
     every string through `tr("key")` with the key in all three (`tests/test_i18n.py`), and the Store listing.
     *Why:* the users are Armenian- and Russian-speaking, and English opens the app to everyone else. `i18n.md`.
 15. **Follow the project's design** (`ui/theme.py` tokens, existing widgets) and improve the UI/UX where possible;
-    check visible changes in all three languages (`run-app`). Larger UX ideas become `ux` cards.
+    check visible changes in all three languages (`run-app`). Larger UX ideas go into an epic.
     *Why:* one consistent, professional look. Details: `ui.md`.
 16. **Web means Cloudflare.** Anything web (website, privacy-policy page, downloads, update feed) is hosted on
     Cloudflare (Workers with static assets, R2, DNS, Registrar for domains) and lives in `web/` (`web.md`).
@@ -161,8 +166,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 
 ## How a task runs
 
-1. `start-task`: handle `ACTION` lines from the session report, pick the top ready card (or a given `GB-id`),
-   split it if bigger than `S`, move it to In Progress, check the tests are green, plan.
+1. `start-task`: handle `ACTION` lines from the session report, take the top ready epic (or a given `GB-id`),
+   move it to In Progress, check the tests are green, plan all of it.
 2. Implement, following the matching `.claude/rules/` files. `test-engineer` for tests, `translator` for text,
    `add-device` for effects/instruments, `run-app` to look at the UI, `perf-auditor` for hot paths.
 3. `finish-task`: verify → `code-reviewer` (+ `security-auditor` / `perf-auditor` when relevant) → TASKS.md →
@@ -202,7 +207,7 @@ Claude Code loads a rules file when it reads a file that `paths:` lists. Gemini 
 | skill | `run-app` | launch the app for the user, or headless screenshots in three languages |
 | skill | `store-release` | texts for the Store, the tag that sends a version there, the way by hand |
 | skill | `cleanup` | rule 10 |
-| hook | `session_start.py` | SessionStart: Python, deps, audit, uv, this file's size, one setup, unshipped work, CI, next cards |
+| hook | `session_start.py` | SessionStart: Python, deps, audit, uv, this file's size, one setup, unshipped work, CI, next epics |
 | hook | `guard.py` | PreToolUse: non-uv tooling, force pushes and lost-work git commands, dangerous deletes, secrets and private details in what gets committed or pushed |
 | hook | `post_edit_check.py` | PostToolUse: Python syntax, i18n test, this file's size, rules `paths:`, agents' model/effort, JSON; the sync |
 | hook | `stop_check.py` | Stop: tests when code changed (once per tree state); reminds to ship unshipped work |

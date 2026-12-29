@@ -26,7 +26,7 @@ registration. Read `.claude/rules/packaging.md` first.
 
 1. **Ready?** `main` is pushed, CI is green, the CHANGELOG has the version's entry.
 2. **Identity.** `packaging/windows/store.env` must exist (git-ignored; values from Partner Center →
-   Grooveborn → Product identity). Missing: see the STORE cards in TASKS.md; don't invent values.
+   Grooveborn → Product identity). Missing: look the values up there; don't invent any.
 3. **Build** (Windows, Windows SDK on PATH), outside the repo's tracked files:
    `powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1` →
    `dist\Grooveborn-<version>.0-x64.msix`.

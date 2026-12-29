@@ -302,6 +302,7 @@ class AboutDialog(QDialog):
 
 SHORTCUTS = (
     ("Space", "sc.play"), ("Enter", "sc.stop_start"), ("R", "sc.record"), ("L", "sc.loop"),
+    ("P", "sc.punch"),
     ("Home", "sc.start"), ("Ctrl+K", "sc.keyboard"), ("Z…M / Q…U", "sc.piano_keys"),
     ("[  ]", "sc.octave"), ("V / B / E / C", "sc.tools"), ("Ctrl+Z / Ctrl+Y", "sc.undo"),
     ("Ctrl+C / X / V", "sc.clipboard"), ("Ctrl+D", "sc.duplicate"), ("Delete", "sc.delete"),

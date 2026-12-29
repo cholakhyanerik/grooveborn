@@ -368,6 +368,25 @@ class Document:
             t.clips.append(right)
         return right.id
 
+    def clear_range(self, track_id: str, start: float, end: float, fade: float = 0.0) -> None:
+        """Take what a track plays from `start` to `end` (beats) away: clips are cut there, and only what lies between goes.
+        Audio fades out and in at the cuts, `fade` seconds long. Muted clips stay: they are kept on purpose, and silent."""
+        p, t = self.project, self.project.track(track_id)
+        if t is None:
+            return
+        with self.edit("undo.delete_clips", "content"):
+            for clip in [c for c in t.clips if not c.muted and c.start < end - 1e-6 and p.clip_end(c) > start + 1e-6]:
+                inside = clip
+                if (cut := self.split_clip(clip.id, start)) is not None:
+                    inside = p.find_clip(cut)[1]
+                    if isinstance(clip, AudioClip):
+                        clip.fade_out = min(fade, clip.duration)
+                if (cut := self.split_clip(inside.id, end)) is not None:
+                    rest = p.find_clip(cut)[1]
+                    if isinstance(rest, AudioClip):
+                        rest.fade_in = min(fade, rest.duration)
+                t.clips.remove(inside)
+
     def separate_clip(self, clip_id: str, parts: Iterable[tuple[str, Sample]], begin: float = 0.0) -> list[str]:
         """Mute an audio clip and play its `parts` (track name, audio) instead, each on a track of its own below it.
         Their audio starts `begin` seconds into the clip's audio. Returns the ids of the new clips.

@@ -23,7 +23,7 @@ Gemini uses the same ones; what is different there is in `antigravity.md`.
 - A check that fails itself must say so, and must not take the others with it: a hook that only crashes looks like a
   passed check. What the hooks share is a `lazy import`, so a mistake in it can't switch off the hook that finds it.
 - `session_start.py` (SessionStart): Python vs system, outdated deps, `uv audit`, uv version, CLAUDE.md size,
-  whether Claude and Gemini share one setup, unshipped work, the last CI run, next cards. Its stdout
+  whether Claude and Gemini share one setup, unshipped work, the last CI run, next epics. Its stdout
   goes into Claude's context; keep it short and fast (about 2 s, network checks in parallel, quiet when offline).
 - `guard.py` (PreToolUse, Bash|PowerShell): non-uv Python tooling, force pushes, deleting `main` or a
   release tag remotely, other lost-work git commands, deleting `.git`/roots/the working tree, and secrets or
@@ -37,7 +37,7 @@ Gemini uses the same ones; what is different there is in `antigravity.md`.
   - What `git add` takes comes from `git add --dry-run`; an option or argument that it doesn't know (`-e`, a variable)
     means: everything is scanned. A look must have no effect: no program from the folder's git config, no other computer.
   - A secret file as an argument is blocked for every program that isn't in `HARMLESS`. This prevents accidents, no more:
-    a script, or a search through a whole folder, can still print it (GB-39, GB-40).
+    a script, or a search through a whole folder, can still print it (GB-58).
   - Parsing: the whole command is tokenized once like a shell (quoted newlines stay inside an argument),
     line continuations are joined, PowerShell backslashes are path separators. Heredoc and here-string
     bodies are data unless the heredoc feeds a shell; `bash -lc`, `powershell -Command`, `cmd /c`, `eval`, `iex`,

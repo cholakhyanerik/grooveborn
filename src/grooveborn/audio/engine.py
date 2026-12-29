@@ -17,6 +17,7 @@ import base64
 import math
 import time
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -27,6 +28,7 @@ from grooveborn.audio.effects import Effect, create_effect
 from grooveborn.audio.instruments import ALL_OFF, KILL, NOTE_OFF, NOTE_ON, Instrument, create_instrument
 from grooveborn.audio.plugins.base import Transport
 from grooveborn.audio.plugins.host import PluginDevice, PluginLookup, create_plugin
+from grooveborn.audio.recording import CountIn, RecordingResult, Region, Take, count_in, outside
 from grooveborn.audio.samples import SampleStore
 from grooveborn.audio.warp import WarpCache, WarpEntry
 from grooveborn.core.devices import PLUGIN, forget_plugin_lists
@@ -117,13 +119,6 @@ class TrackRuntime:
         self.gain = dsp.db_to_lin(self.volume_db) if self.audible else 0.0
 
 
-@dataclass(slots=True)
-class RecordingResult:
-    start_sample: int = 0
-    audio: np.ndarray | None = None
-    notes: list = field(default_factory=list)  # (track_id, pitch, start_sample, end_sample, velocity)
-
-
 class Engine:
     def __init__(self, store: SampleStore, sr: int = 48000, block: int = 512, realtime: bool = True) -> None:
         self.store = store
@@ -153,11 +148,9 @@ class Engine:
         self.device_name = ""
         self.input_device = None
         self.output_device = None
-        self._rec_chunks: list[np.ndarray] | None = None
-        self._rec_start = 0
-        self._rec_notes: dict = {}
-        self._rec_done: list = []
         self.recording = False
+        self._take: Take | None = None
+        self._count: CountIn | None = None  # the metronome counts, and the transport waits for its end
         self.latency = 0.0
         self.tbox = Transport()  # shared with plug-ins, refreshed every block
         self.warp = WarpCache()
@@ -228,9 +221,16 @@ class Engine:
         base.loop_on = p.loop_enabled and base.loop_end - base.loop_start >= MIN_LOOP
         base.plans = [pl for pl, _ in order]
         base.master_automation = self._compile_automation(p.master, base)
-        old_tm = self._snap.tm
+        old_tm, take = self._snap.tm, self._take
         if old_tm.bpm != tm.bpm or old_tm.points != tm.points:  # tempo edit: keep the musical position
-            self.pos = max(0, int(round(tm.seconds(old_tm.beats(self.pos / self.sr)) * self.sr)))
+            def moved(pos: int) -> int:
+                return max(0, round(tm.seconds(old_tm.beats(pos / self.sr)) * self.sr))
+
+            self.pos = moved(self.pos)
+            if take is not None:
+                take.retime(moved)
+        if take is not None and take.punch is not None and base.loop_end > base.loop_start:  # the region was moved
+            take.punch = (base.loop_start, base.loop_end)
         self.runtimes = runtimes
         self._order = order
         self._snap = base
@@ -435,14 +435,24 @@ class Engine:
                     if entry is not None:
                         plan.audio.append((start, end, entry, 0, *fades))
                 else:
-                    n = int(c.duration * self.sr)
-                    plan.audio.append((start, start + n, sd_.frames, int(c.source_offset * self.sr), *fades))
+                    n = round(c.duration * self.sr)  # a clip's edges are whole samples, but their seconds are rounded
+                    plan.audio.append((start, start + n, sd_.frames, round(c.source_offset * self.sr), *fades))
             plan.audio.sort(key=lambda a: a[0])
         return plan
 
     # ---- transport (UI thread) ---------------------------------------------------
-    def play(self) -> None:
-        self.playing, self.tail = True, False
+    def play(self, count_in_bars: int = 0) -> None:
+        """Start at the current position, after so many bars of metronome."""
+        snap, self.tail = self._snap, False
+        self._count = count_in(self.beat(), self.tempo_now(), (snap.numerator, snap.denominator), count_in_bars,
+                               self.sr) if count_in_bars > 0 else None
+        self.playing = True
+
+    @property
+    def count_beats(self) -> int:
+        """Beats that the count-in has left; 0 when nothing is counted."""
+        count = self._count
+        return count.beats_left if count is not None else 0
 
     def finish(self) -> None:
         """The music ends here (offline renders): what sounds rings out, still shaped by effects and automation."""
@@ -450,6 +460,7 @@ class Engine:
 
     def stop(self) -> None:
         self.playing = False
+        self._count = None
         self._all_off = True
 
     def set_position(self, beat: float) -> None:
@@ -463,27 +474,27 @@ class Engine:
         """Play a live note (keyboard, MIDI input, piano-roll preview)."""
         key = ("live", track_id, pitch)
         self.live.append((track_id, NOTE_ON if on else NOTE_OFF, key, pitch, velocity))
-        if self.recording and track_id in self._rec_arm_midi:
-            pos = self.pos
+        take, count = self._take, self._count
+        if take is not None and track_id in take.midi_tracks:
+            left = count.left if count is not None else 0
             if on:
-                self._rec_notes[(track_id, pitch)] = (pos, velocity)
+                take.press(track_id, pitch, velocity, self.pos, left)
             else:
-                st = self._rec_notes.pop((track_id, pitch), None)
-                if st:
-                    self._rec_done.append((track_id, pitch, st[0], pos, st[1]))
+                take.release(track_id, pitch, self.pos - left, self._turn(take))
 
     def preview(self, frames: np.ndarray | None, gain: float = 0.8) -> None:
         self._preview = None if frames is None else [frames, 0, gain]
 
     # ---- audio processing ------------------------------------------------------------
-    def _events(self, plan: TrackPlan, segs) -> list:
+    def _events(self, plan: TrackPlan, segs, punch: Region | None = None) -> list:
+        """The notes that begin and end in this block. Those that begin in the region `punch` are being replaced."""
         ev = []
-        for s, m, o in segs:
-            e = s + m
-            i0, i1 = np.searchsorted(plan.on, (s, e))
+        for s, m, o in segs if punch is None else outside(segs, punch):
+            i0, i1 = np.searchsorted(plan.on, (s, s + m))
             for k in range(i0, i1):
                 ev.append((o + int(plan.on[k] - s), NOTE_ON, int(k), int(plan.pitch[k]), float(plan.vel[k])))
-            j0, j1 = np.searchsorted(plan.off_sorted, (s, e))
+        for s, m, o in segs:
+            j0, j1 = np.searchsorted(plan.off_sorted, (s, s + m))
             for k in range(j0, j1):
                 idx = int(plan.off_order[k])
                 ev.append((o + int(plan.off_sorted[k] - s), NOTE_OFF, idx, int(plan.pitch[idx]), 0.0))
@@ -542,14 +553,20 @@ class Engine:
         if changed:
             rt.apply_mix()
 
-    def _metronome(self, out: np.ndarray, segs, snap: Snapshot) -> None:
-        bar = max(1, int(round(snap.beats_per_bar)))
+    def _click(self, at: int, first_of_bar: bool) -> None:
+        self._clicks.append([self._click_hi if first_of_bar else self._click_lo, at, 0])
+
+    def _metronome(self, segs, snap: Snapshot) -> None:
+        """A click on every beat of the time signature: six in a bar of 6/8, seven in one of 7/8."""
+        unit = 4.0 / snap.denominator
         for s, m, o in segs:
-            k = math.ceil(snap.beat(s) - 1e-9)
-            while (ks := int(snap.sample(k))) < s + m:
+            k = math.floor(snap.beat(s) / unit)  # a beat rounded up to the sample `s` seems to be just before it
+            while (ks := int(snap.sample(k * unit))) < s + m:
                 if ks >= s:
-                    self._clicks.append([self._click_hi if k % bar == 0 else self._click_lo, o + ks - s, 0])
+                    self._click(o + ks - s, k % snap.numerator == 0)
                 k += 1
+
+    def _mix_clicks(self, out: np.ndarray) -> None:
         n = len(out)
         keep = []
         for c in self._clicks:
@@ -564,8 +581,28 @@ class Engine:
 
     def process(self, frames: int) -> np.ndarray:
         t0 = time.perf_counter()
+        count = self._count
+        if count is None or not self.playing:
+            out = self._block(frames, t0)
+        elif count.left > frames:
+            out = self._block(frames, t0, count)
+        else:  # the count ends inside this block: the music starts on its own sample
+            lead = count.left
+            before = self._block(lead, t0, count)
+            self._count = None
+            out = np.concatenate([before, self._block(frames - lead, t0 + lead / self.sr)]) if lead < frames else before
+        if self.realtime:
+            load = (time.perf_counter() - t0) / (frames / self.sr)
+            self.cpu = self.cpu * 0.9 + load * 0.1
+        return out
+
+    def _block(self, frames: int, now: float, count: CountIn | None = None) -> np.ndarray:
+        """The next `frames` samples; `now` is when they were asked for. While `count` counts, the transport waits."""
         snap, order, master = self._snap, self._order, self.master
-        playing = self.playing
+        playing = self.playing and count is None
+        take = self._take
+        punch = take.punch if take is not None else None
+        loop_on = snap.loop_on and punch is None  # the loop region is the punch region now: the song goes on behind it
         all_off = self._all_off
         self._all_off = False
         live: dict[str, list] = {}
@@ -577,20 +614,22 @@ class Engine:
         if playing:
             pos, remaining, off = self.pos, frames, 0
             while remaining > 0:
-                lim = snap.loop_end - pos if snap.loop_on and pos < snap.loop_end else remaining
-                m = min(remaining, max(1, lim))
+                looping = loop_on and pos < snap.loop_end  # from behind the loop the song just goes on
+                m = min(remaining, snap.loop_end - pos) if looping else remaining
                 segs.append((pos, m, off))
                 pos += m
                 off += m
                 remaining -= m
-                if snap.loop_on and m == lim and pos >= snap.loop_end:
+                if looping and pos >= snap.loop_end:
                     pos = snap.loop_start
                     wraps.append(off)
             self.pos = pos
+            if take is not None:
+                take.moves(segs[0][0], pos, frames, now)
         block_pos = segs[0][0] if segs else self.pos
         if self.tail:
             segs = []  # no more notes and clips
-        self._update_transport(snap, playing, block_pos)
+        self._update_transport(snap, playing, block_pos, loop_on)
 
         out = np.zeros((frames, 2))
         bus_in: dict[str, np.ndarray] = {}
@@ -598,8 +637,9 @@ class Engine:
         kill_all = "*" in live
         for plan, rt in order:
             buf = None
+            replaced = punch if punch is not None and plan.id in take.tracks else None
             if plan.kind == INSTRUMENT and rt.instrument is not None:
-                ev = self._events(plan, segs) if segs else []
+                ev = self._events(plan, segs, replaced) if segs else []
                 for w in wraps:
                     ev.append((w, ALL_OFF, None, 0, 0.0))
                 if all_off:
@@ -613,7 +653,7 @@ class Engine:
                 buf = rt.instrument.process(frames, ev)
                 self.tbox.playing = playing
             elif plan.kind == AUDIO and segs and plan.audio:
-                buf = self._audio(plan, segs, frames)
+                buf = self._audio(plan, segs if replaced is None else outside(segs, replaced), frames)
             elif plan.kind == BUS:
                 buf = bus_in.pop(plan.id, None)
             if buf is None:
@@ -649,7 +689,12 @@ class Engine:
         out *= np.array([master.gl * master.gain, master.gr * master.gain])
         master.level(out)
         if self.metronome and playing and self.realtime:
-            self._metronome(out, segs, snap)
+            self._metronome(segs, snap)
+        if count is not None:
+            for at, first in count.next_clicks(frames):
+                self._click(at, first)
+        if self._clicks:
+            self._mix_clicks(out)
         pv = self._preview
         if pv is not None:
             data, p0, g = pv
@@ -659,12 +704,9 @@ class Engine:
             if pv[1] >= len(data):
                 self._preview = None
         np.clip(out, -1.0, 1.0, out=out)
-        if self.realtime:
-            load = (time.perf_counter() - t0) / (frames / self.sr)
-            self.cpu = self.cpu * 0.9 + load * 0.1
         return out.astype(np.float32)
 
-    def _update_transport(self, snap: Snapshot, playing: bool, pos: int) -> None:
+    def _update_transport(self, snap: Snapshot, playing: bool, pos: int, loop_on: bool) -> None:
         tm, t = snap.tm, self.tbox
         beat = snap.beat(pos)
         bpm = tm.bpm_at(beat)
@@ -672,8 +714,8 @@ class Engine:
         t.playing, t.beat, t.seconds, t.bpm, t.sample_pos = playing, beat, pos / self.sr, bpm, pos
         t.numerator, t.denominator = snap.numerator, snap.denominator
         t.bar_start = math.floor(beat / bpb + 1e-9) * bpb
-        t.loop = snap.loop_on
-        if snap.loop_on:
+        t.loop = loop_on
+        if loop_on:
             t.loop_start, t.loop_end = snap.beat(snap.loop_start), snap.beat(snap.loop_end)
         if not tm.constant:  # tempo-synced built-in effects follow tempo automation
             q = round(bpm, 1)
@@ -749,15 +791,13 @@ class Engine:
         self._click_hi, self._click_lo = self._make_clicks()
 
     # ---- recording ------------------------------------------------------------------------
-    def start_recording(self, audio: bool, midi_tracks: set[str]) -> str:
-        """Begin capturing. Returns an error message ('' on success)."""
-        self._rec_arm_midi = set(midi_tracks)
-        self._rec_notes, self._rec_done = {}, []
-        self._rec_chunks = None
-        self._rec_start = self.pos
+    def start_recording(self, audio: Iterable[str], midi: Iterable[str], punch: bool = False) -> str:
+        """Begin a take for these tracks; with `punch` only inside the loop region, where it replaces what they have.
+        Returns why there is no audio input ('' if all is well): notes are recorded then all the same."""
+        snap = self._snap
+        self._take = take = Take(self.sr, audio, midi, (snap.loop_start, snap.loop_end) if punch else None)
         err = ""
-        if audio:
-            self._rec_chunks = []
+        if take.audio_tracks:
             try:
                 dev = sd.query_devices(self.input_device, "input")
                 ch = max(1, min(2, int(dev["max_input_channels"])))
@@ -765,42 +805,60 @@ class Engine:
                                                 channels=ch, dtype="float32", callback=self._in_callback,
                                                 latency="low")
                 self.in_stream.start()
-                self._rec_start = self.pos
-            except Exception as exc:
-                self._rec_chunks = None
-                self.in_stream = None
+            except Exception as exc:  # PortAudio's errors and the driver's own: the window shows them
+                self.in_stream, take.audio_tracks = None, frozenset()
                 err = str(exc)
         self.recording = True
         return err
 
-    _rec_arm_midi: set = set()
+    def _in_callback(self, indata, _frames, _time, _status) -> None:
+        take = self._take
+        if take is not None:
+            take.capture(indata.copy(), time.perf_counter())
 
-    def _in_callback(self, indata, frames, _time, status) -> None:
-        if self._rec_chunks is not None:
-            self._rec_chunks.append(indata.copy())
+    def _round_trip(self) -> int:
+        """Samples from playing a note to hearing it back at the input: both sound cards' latency."""
+        return round((float(self.in_stream.latency) + self.latency) * self.sr) if self.in_stream is not None else 0
+
+    def _turn(self, take: Take) -> int:
+        return self._snap.loop_end if self._snap.loop_on and take.punch is None else 0
+
+    @property
+    def recorded_tracks(self) -> tuple[frozenset[str], frozenset[str]]:
+        """Ids of the audio and of the instrument tracks that are being recorded."""
+        take = self._take
+        return (take.audio_tracks, take.midi_tracks) if take is not None else (frozenset(), frozenset())
+
+    @property
+    def take_over(self) -> bool:
+        """The punch-out is behind: the take is complete, and the song plays on."""
+        take = self._take
+        return take is not None and take.is_over(self.pos, self._round_trip())
+
+    def growing_take(self) -> list[tuple[frozenset[str], float, float]]:
+        """What is recorded already: the tracks, and from which beat to which."""
+        take, snap = self._take, self._snap
+        if take is None:
+            return []
+        loop = (snap.loop_start, snap.loop_end) if self._turn(take) else None
+        return [(tracks, snap.beat(first), snap.beat(last)) for tracks, (first, last) in take.regions(loop)]
 
     def stop_recording(self) -> RecordingResult:
         self.recording = False
-        lat = 0.0
+        take, latency = self._take, self._round_trip()
         if self.in_stream is not None:
             try:
-                lat = float(self.in_stream.latency) + self.latency
                 self.in_stream.stop()
                 self.in_stream.close()
-            except Exception:
-                pass
+            except Exception as exc:  # the device was unplugged, say; what it recorded is safe in the take
+                self.error = str(exc)
             self.in_stream = None
-        res = RecordingResult(start_sample=max(0, self._rec_start - int(lat * self.sr)))
-        if self._rec_chunks:
-            data = np.concatenate(self._rec_chunks)
-            res.audio = np.repeat(data, 2, axis=1) if data.shape[1] == 1 else data[:, :2]
-        self._rec_chunks = None
-        end = self.pos
-        for (tid, pitch), (st, vel) in self._rec_notes.items():
-            self._rec_done.append((tid, pitch, st, max(end, st + 1), vel))
-        res.notes = list(self._rec_done)
-        self._rec_notes, self._rec_done = {}, []
-        return res
+        self._take = None
+        if take is None:
+            return RecordingResult()
+        if self.stream is None and self._count is None:
+            take.stands(self.pos)
+        return take.finish(self.pos, latency, self._turn(take))
 
     # ---- offline rendering ------------------------------------------------------------------
     def meters(self) -> dict[str, tuple[float, float]]:

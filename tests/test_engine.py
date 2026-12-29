@@ -104,6 +104,21 @@ def _store() -> SampleStore:
     return store
 
 
+def test_playing_from_behind_the_loop_goes_on():
+    """It played one block there and jumped to the start of the loop."""
+    doc, store = Document(), SampleStore(SR)
+    doc.project.loop_enabled, doc.project.loop_start, doc.project.loop_end = True, 0.0, 1.0
+    eng = Engine(store, SR, 512)
+    eng.rebuild(doc.project)
+    for beat in (1.0, 2.0):  # its very end, too
+        eng.set_position(beat)
+        begin = eng.pos
+        eng.play()
+        for _ in range(4):
+            eng.process(512)
+        assert eng.pos == begin + 4 * 512
+
+
 def test_the_music_after_an_exported_loop_is_not_in_the_file():
     """The song went on under the tail: the first two seconds after the loop were at the end of the file."""
     doc = Document()

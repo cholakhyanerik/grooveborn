@@ -15,13 +15,14 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
    file loading, plug-ins, subprocesses, dependencies, packaging, workflows, hooks or `web/` changed, and
    `perf-auditor` for audio or painting code. Fix every `blocker`/`should-fix` and `critical`/`high`/
    `medium` finding, then verify again.
-3. **TASKS.md** (rule 5). Delete the finished card. Add cards for new work you found (small, with
-   acceptance criteria), re-order To Do, update the next free id. Bugs you found are already fixed.
+3. **TASKS.md** (rule 5). Everything in the epic is done? Delete it. New work you found goes into the epic it belongs to, or
+   becomes one of its own if it is a large part by itself (goal, to do, done when). Improve what the session showed to be
+   wrong or vague in the others, re-order To Do, update the next free id. Bugs you found are already fixed.
 4. **Version.** `uv version --bump minor` for a new feature, `uv version --bump patch` for anything
    else (fix, docs, tooling, dependencies). Set the same value in `src/grooveborn/__init__.py`
    (`__version__`); `tests/test_packaging.py` checks it.
 5. **CHANGELOG.md.** New `## [x.y.z] - YYYY-MM-DD` section on top (`.claude/rules/docs.md`), lines
-   written for users, ending with the card id. Update the compare links at the bottom.
+   written for users, ending with the epic's id. Update the compare links at the bottom.
 6. **README.md** for user-visible changes: features, shortcuts, commands, layout. Short lists only.
 7. **CLAUDE.md and `.claude/rules/`** (rule 17). Record what the task taught; remove what became false.
    Details, features and pitfalls go into the matching rules file (new file: add `paths:` and a row in
@@ -29,7 +30,7 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
    GEMINI.md and AGENTS.md, too (a hook copies it): commit all three, and what changed in `.agents/`.
 8. **DECISIONS.md.** Every decision taken without asking: date, decision, why.
 9. **Commit.** Stage explicit paths (`git add <files>`; never secrets, the guard hook scans them).
-   Message: `GB-<id>: <imperative summary>` (or `fix:` / `chore:` / `docs:` without a card), a short
+   Message: `GB-<id>: <imperative summary>` (or `fix:` / `chore:` / `docs:` without an epic), a short
    body with the why, and the attribution trailer, if the harness specifies one. Write the message with a
    heredoc (`git commit -F - <<'EOF'`); in PowerShell put it into a file outside the repo and use `git commit -F <file>`.
    "LF will be replaced by CRLF" warnings are harmless.

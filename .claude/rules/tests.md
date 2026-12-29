@@ -37,6 +37,9 @@ description: "Read before you open or change tests/**: Tests (rule 4)"
 - Waiting for a worker thread: `processEvents()` and `time.sleep()` in turn (`test_separation.py`), never `QTest.qWait()`:
   it keeps the interpreter lock while it waits, so the thread hardly runs.
 - Separating songs: `tests/stem_network.py` makes a tiny network with made-up numbers. No test needs the real model.
+- Recording: `tests/sound_card.py` plays and records without hardware; the `studio` fixture (`test_ui.py`) has a window with it.
+- The files don't depend on each other: started side by side, each group with its own `--basetemp` and `-p no:cacheprovider`,
+  `OPENBLAS_NUM_THREADS=2` and `test_block_time.py` alone afterwards, all of them take 40 to 50 s in eight processes.
 - Engine tests render offline (`Engine(..., realtime=False)`) and check sample-accurate timing, loops,
   mute/solo and that every effect stays finite.
 - Speed: a limit in milliseconds misses a slow loop on a fast computer and fails on a busy one. Limit the ratio to a
@@ -49,5 +52,5 @@ description: "Read before you open or change tests/**: Tests (rule 4)"
 - Repo rules are tests too: `test_i18n.py` (three languages), `test_packaging.py` (versions),
   `test_claude_md.py` (size of the instruction files, rules files), `test_claude_hooks.py` (the hooks),
   `test_shared_setup.py` (Claude and Gemini share one setup: the sync, Antigravity's files and hooks),
-  `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking),
+  `test_tasks.py` (TASKS.md is a board of whole epics), `test_web.py` (the website, and that the privacy policy matches the code: links, settings, no networking),
   `test_snap.py` (the screenshot tool leaves nothing behind).

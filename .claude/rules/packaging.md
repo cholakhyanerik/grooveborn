@@ -45,7 +45,7 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
 - The packaged app gets its own app data (`%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`) only where
   `%APPDATA%\Grooveborn` doesn't exist. On a development PC it reads and writes the ordinary folder; only its settings
   (registry) are its own. `Invoke-CommandInDesktopPackage` runs a command inside the package to look.
-- No build for users contains `*-asio.dll` (Steinberg's licence, GB-42): the spec removes it, `build_msix.ps1` checks.
+- No build for users contains `*-asio.dll` (Steinberg's licence, GB-59): the spec removes it, `build_msix.ps1` checks.
   `audio/asio.py` tells the app whether ASIO is there; `SD_ENABLE_ASIO` without the library makes sounddevice fail.
 - Capabilities: `runFullTrust` (desktop app) and `microphone` (recording only). Explain both in the
   submission notes.

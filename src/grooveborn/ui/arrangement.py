@@ -265,6 +265,7 @@ class ArrangementView(QAbstractScrollArea):
         self._paint_grid(p, b0, b1, bpb, vh)
         sel_track = self.ctx.selected_track
         tm, uses = proj.tempo_map(), proj.pattern_uses()
+        recorded, take = frozenset().union(*self.ctx.engine.recorded_tracks), self.ctx.engine.growing_take()
         self._pitches.clear()
         for r in self.rows:
             y = self.ry(r)
@@ -277,11 +278,19 @@ class ArrangementView(QAbstractScrollArea):
                 p.drawLine(HEADER_W, y + r.h - 1, vw, y + r.h - 1)
                 for c, rect in self._on_top([x for x in self._placed(r, HEADER_W, vw) if x[1].right() >= HEADER_W], vw):
                     self._paint_clip(p, r, c, rect, tm, isinstance(c, MidiClip) and uses[c.pattern_id] > 1)
+                if r.track.id in recorded:
+                    for tracks, first, last in take:
+                        if r.track.id in tracks:
+                            self._paint_take(p, y, first, last)
+                elif r.track.kind == AUDIO and not r.track.clips:
+                    self._paint_hint(p, y, vw)
             else:
                 self._paint_lane(p, r, y, vw)
-        if proj.loop_enabled:
+        if self.ctx.punch or proj.loop_enabled:
             x0, x1 = self.bx(proj.loop_start), self.bx(proj.loop_end)
-            p.fillRect(QRectF(x0, self.top, x1 - x0, vh), QColor(255, 179, 71, 10))
+            shade = QColor(theme.REC if self.ctx.punch else theme.ACCENT2)
+            shade.setAlpha(18 if self.ctx.punch else 10)
+            p.fillRect(QRectF(x0, self.top, x1 - x0, vh), shade)
         d = self._drag
         if d and d["mode"] == "rubber":
             p.setPen(QPen(QColor(theme.ACCENT), 1, Qt.PenStyle.DashLine))
@@ -298,6 +307,25 @@ class ArrangementView(QAbstractScrollArea):
         if self.show_tempo:
             self._paint_tempo(p, vw, px)
         self._paint_ruler(p, b0, b1, bpb, vw, px)
+
+    def _paint_take(self, p: QPainter, y: int, first: float, last: float) -> None:
+        """What is being recorded grows with the playhead."""
+        fill = QColor(theme.REC)
+        fill.setAlpha(90)
+        p.setPen(QPen(QColor(theme.REC), 1.2))
+        p.setBrush(fill)
+        p.drawRoundedRect(QRectF(self.bx(first), y + 2, (last - first) * self.ppb, TRACK_H - 4), 4, 4)
+
+    @staticmethod
+    def _paint_hint(p: QPainter, y: int, vw: int) -> None:
+        """How to record on an audio track that has nothing yet. It stays in view when the song scrolls."""
+        f = p.font()
+        f.setPointSizeF(9)
+        p.setFont(f)
+        p.setPen(QColor(theme.TEXT_DIM))
+        room = vw - HEADER_W - 28
+        p.drawText(QRectF(HEADER_W + 14, y, room, TRACK_H), Qt.AlignmentFlag.AlignVCenter,
+                   elided(p.fontMetrics(), tr("hint.record_audio"), room))
 
     # ---- tempo lane ------------------------------------------------------------------------
     def _tempo_range(self) -> tuple[float, float]:
@@ -730,8 +758,8 @@ class ArrangementView(QAbstractScrollArea):
         proj = self.project
         if proj.loop_end > proj.loop_start:
             x0, x1 = self.bx(proj.loop_start), self.bx(proj.loop_end)
-            c = QColor(theme.ACCENT2 if proj.loop_enabled else theme.BG4)
-            c.setAlpha(150 if proj.loop_enabled else 255)
+            c = QColor(theme.REC if self.ctx.punch else theme.ACCENT2 if proj.loop_enabled else theme.BG4)
+            c.setAlpha(150 if self.ctx.punch or proj.loop_enabled else 255)
             p.fillRect(QRectF(max(x0, HEADER_W), 3, max(0.0, x1 - max(x0, HEADER_W)), 8), c)
         bar_px = bpb * self.ppb
         step = 1

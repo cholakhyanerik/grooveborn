@@ -1,24 +1,28 @@
 ---
 name: start-task
-description: Start work on the next task from TASKS.md (or the GB-id given as argument) - pick it, split it if it is too big, move it to In Progress and plan it. Use at the start of any piece of work in the Grooveborn repo.
+description: Start work on the next epic from TASKS.md (or the GB-id given as argument) - pick it, move it to In Progress and plan all of it, to complete it in this session. Use at the start of any piece of work in the Grooveborn repo.
 argument-hint: "[GB-id]"
 ---
 
-# Start a task
+# Start a task (an epic, rule 5)
 
 1. Read the SessionStart report. Any `ACTION` line comes first: a red CI run, a newer Python or
    outdated dependencies (`update-deps`), unshipped work from an earlier session.
-2. Read `TASKS.md`. Take the card or the work named with the command, if any; otherwise the first card in **To Do** whose
-   `depends on` cards are all done (gone from the board). If To Do is empty, pull the top Backlog card.
-3. If the card is bigger than `S` (about two hours), split it into `XS`/`S` cards with new ids first
-   (the next free id is in the board's header) and take the first of them.
-4. Move the card to **In Progress** (one card at a time).
+2. Read `TASKS.md` (missing? create it, with the epics that lead to 1.0). Take the epic or the work named with the command. None
+   named? Then the one in **In Progress**, because an earlier session was cut off, or else the first one in **To Do** whose
+   `depends on` epics are all done (gone from the board). If To Do is empty, pull the top one of the Backlog. See whether
+   what an epic under **Waiting** waits for has happened.
+3. The whole epic belongs to this session, from start to end. Read its goal, all of its work and when it is done against the
+   code of today, and improve the text first where it is out of date. Really too much for one session? Make two epics of it
+   (the next free id is in the board's header), each whole by itself, and take the first.
+4. Move it to **In Progress** (one at a time).
 5. Make sure the base is sound: `uv run pytest` passes. If something was already broken, fix it first
    (rule 6: bugs are fixed, never filed).
-6. Read the code the card touches and the `.claude/rules/` files for those paths. Write a 3–6 bullet
-   plan in your reply. Don't ask the user: where something is unclear, pick the most reasonable option
+6. Read the code the epic touches and the `.claude/rules/` files for those paths. Write a short
+   plan in your reply that covers all of it. Don't ask the user: where something is unclear, pick the most reasonable option
    and log it in `DECISIONS.md` (rule 12).
 7. Implement. Use the subagents where they help: `test-engineer` for tests, `translator` for any
    user-facing text, `perf-auditor` for audio/painting code; follow `add-device` for a new effect or
    instrument and `run-app` to see a UI change.
-8. When the acceptance criteria are met, run `finish-task`.
+8. When everything under "To do" is done and everything under "Done when" is true, run `finish-task`. Never stop halfway: what
+   turns out harder than planned is still part of the epic.

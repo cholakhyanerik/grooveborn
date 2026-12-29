@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QLabel,
+    QMenu,
     QSizePolicy,
     QSpinBox,
     QToolBar,
@@ -25,7 +26,7 @@ TEMPOS, NUMERATORS = (20.0, 300.0), (1, 16)  # what the boxes offer
 
 
 class TransportBar(QToolBar):
-    def __init__(self, ctx, actions: dict, parent=None) -> None:
+    def __init__(self, ctx, actions: dict, count_menu: QMenu, parent=None) -> None:
         super().__init__(tr("toolbar.transport"), parent)
         self.ctx = ctx
         self.setMovable(False)
@@ -37,13 +38,18 @@ class TransportBar(QToolBar):
         if rec_btn:
             rec_btn.setObjectName("rec")
         self.addSeparator()
-        for key in ("loop", "metronome", "keyboard"):
+        for key in ("loop", "punch", "metronome", "keyboard"):
             self.addAction(actions[key])
+        self.widgetForAction(actions["punch"]).setObjectName("rec")  # red when it is on, like the record button
+        click = self.widgetForAction(actions["metronome"])  # its arrow opens the count-in
+        click.setMenu(count_menu)
+        click.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.addSeparator()
         self.bpm = QDoubleSpinBox()
         self.bpm.setRange(*TEMPOS)
         self.bpm.setDecimals(2)
         self.bpm.setSuffix(" BPM")
+        self.bpm.setMaximumWidth(96)  # the whole bar has to fit on a screen 1366 pixels wide, in every language
         self.bpm.setKeyboardTracking(False)
         self.bpm.setToolTip(tr("tip.tempo"))
         self.bpm.valueChanged.connect(self._set_bpm)
@@ -63,11 +69,11 @@ class TransportBar(QToolBar):
         self.addSeparator()
         self.pos_label = QLabel("1.1.000")
         self.pos_label.setObjectName("lcd")
-        self.pos_label.setMinimumWidth(96)
+        self.pos_label.setMinimumWidth(88)
         self.pos_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.time_label = QLabel("0:00.000")
         self.time_label.setObjectName("lcd")
-        self.time_label.setMinimumWidth(92)
+        self.time_label.setMinimumWidth(84)
         self.time_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.addWidget(self.pos_label)
         self.addWidget(self.time_label)
@@ -154,7 +160,8 @@ class TransportBar(QToolBar):
     def tick(self, master_levels) -> None:
         eng = self.ctx.engine
         p = self.ctx.project
-        self.pos_label.setText(format_position(eng.beat(), p.beats_per_bar(), p.denominator))
+        left = eng.count_beats
+        self.pos_label.setText(f"– {left}" if left else format_position(eng.beat(), p.beats_per_bar(), p.denominator))
         self.time_label.setText(format_time(eng.seconds()))
         load = eng.cpu * 100
         self.cpu.setText(f"CPU {load:.0f}%")
