@@ -1,4 +1,5 @@
-"""Fill Partner Center's exported listing table from store/listing.md, as a folder for "Import listings".
+"""Fill Partner Center's exported listing table from store/listing.md, as a folder for "Import listings": the way by hand,
+for when `store.yml` can't send a version.
 
     uv run --no-project python .claude/skills/store-release/listing_folder.py <exported.csv> dist/store-listing
 
@@ -13,34 +14,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-LABELS = ("name", "short", "description", "features", "keywords", "news")  # the order of the bold labels per language
-MAX_FEATURES, MAX_KEYWORDS = 20, 7
-
-
-def paragraphs(text: str) -> str:
-    """The text without the line breaks that only keep listing.md narrow: blank lines and bullets start new lines."""
-    out: list[str] = []
-    for line in (raw.strip() for raw in text.strip().splitlines()):
-        if out and line and out[-1] and not line.startswith("•"):
-            out[-1] += " " + line
-        else:
-            out.append(line)
-    return "\n".join(out)
-
-
-def read_listing(markdown: str) -> dict[str, dict[str, str]]:
-    """Language code -> the texts of its section, by `LABELS`."""
-    listing = {}
-    for section in re.split(r"^## ", markdown, flags=re.MULTILINE)[1:]:
-        head, _, body = section.partition("\n")
-        code = re.search(r"\((\w+-\w+)\)\s*$", head)
-        if code is None:
-            continue
-        parts = re.split(r"^\*\*.+?\*\*", body.replace("\n---", ""), flags=re.MULTILINE)[1:]
-        if len(parts) != len(LABELS):
-            raise ValueError(f"{head}: {len(parts)} labels instead of {len(LABELS)}")
-        listing[code[1]] = dict(zip(LABELS, (p.strip() for p in parts), strict=True))
-    return listing
+sys.path.insert(0, str(ROOT / "store"))
+from submit import MAX_FEATURES, MAX_KEYWORDS, paragraphs, read_listing  # one reader of listing.md for both ways
 
 
 def cells(texts: dict[str, str], pictures: list[str], first_release: bool) -> dict[str, str]:

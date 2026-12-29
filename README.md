@@ -81,7 +81,7 @@ src/grooveborn/
   ui/        main window, arrangement, piano roll, step sequencer, mixer, devices, browser, dialogs
   i18n.py, i18n_strings.py   translations (hy / ru / en)
 packaging/   PyInstaller spec, MSIX manifest + build script, icons
-store/       Microsoft Store listing texts and screenshots
+store/       Microsoft Store listing texts and screenshots, and the script that sends them with a version
 web/         privacy-policy website (Cloudflare Workers static assets)
 tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, packaging, website, AI tooling)
 .claude/     rules, skills, subagents and hooks for the AI agents that work on the code
@@ -99,7 +99,9 @@ tests/       pytest suite (core, engine, block time, plug-in mocks, i18n, UI, pa
 
 ## Builds and the Microsoft Store
 
-* The Microsoft Store package is an MSIX built on Windows (Windows SDK) with
+* The tag of a version (`vX.Y.Z`) builds its package on GitHub and submits it to the Microsoft Store, if "What's new" in
+  [store/listing.md](store/listing.md) speaks of that version (`.github/workflows/store.yml`).
+* By hand, the package is an MSIX built on Windows (Windows SDK) with
   `powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1` (`-Register` installs it locally).
 * The Store identity comes from `packaging/windows/store.env` (git-ignored; template `store.env.example`).
 * Listing texts (en/ru/hy) and screenshots are in [store/](store/).

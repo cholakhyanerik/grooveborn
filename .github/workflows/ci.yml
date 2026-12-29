@@ -16,6 +16,7 @@ on:
       - "uv.lock"
       - ".python-version"
       - "packaging/**"
+      - "store/**" # tests/test_store_package.py, test_store_submit.py
       - "web/**" # tests/test_web.py
       - ".github/workflows/**"
   pull_request:

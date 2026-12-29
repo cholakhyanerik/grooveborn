@@ -6,7 +6,8 @@
 `microphone` (used only when the user records audio; nothing leaves the device).
 **Personal information:** yes (the microphone). **Website:** the GitHub repository. **Support contact:** its issues page;
 phone and address stay empty, because the Store shows them to everybody.
-**Import:** `listing_folder.py` of the `store-release` skill turns this file into a folder for "Import listings".
+**Sending:** the tag of the version that "What's new" names sends this file and the pictures (`submit.py`, `store.yml`). By
+hand: `listing_folder.py` of the `store-release` skill turns this file into a folder for "Import listings".
 **Privacy policy URL:** https://grooveborn.cholakhyanerik.workers.dev/privacy/ (English; the page links the
 Armenian `/hy/privacy/` and Russian `/ru/privacy/` versions; source `web/public/`, `.claude/rules/web.md`).
 **Screenshots (1920×1080, one set per listing language):** `store/screenshots/en/` (en-us), `ru/` (ru-ru),
@@ -70,7 +71,7 @@ Interface in English, Russian and Armenian
 
 **Keywords (max 7):** DAW, music production, beat maker, synthesizer, step sequencer, audio recording, mixing
 
-**What's new in 0.2.0:** Separate a finished song into tracks: right-click an audio clip and choose vocals and instrumental, or vocals, drums, bass and other. It works offline, on your own computer, in the background; a song takes about a quarter of an hour. The buttons in questions and dialogs are now in the language of the app.
+**What's new in 0.2.1:** Separate a finished song into tracks: right-click an audio clip and choose vocals and instrumental, or vocals, drums, bass and other. It works offline, on your own computer, in the background; a song takes about a quarter of an hour. The buttons in questions and dialogs are now in the language of the app.
 
 ---
 
@@ -114,7 +115,7 @@ Grooveborn — быстрая и лёгкая музыкальная студи�
 
 **Ключевые слова:** DAW, создание музыки, биты, синтезатор, секвенсор, звукозапись, сведение
 
-**Что нового в 0.2.0:** Разделение готовой песни на дорожки: нажмите правой кнопкой на аудиоклип и выберите вокал и инструментал или вокал, ударные, бас и остальное. Работает без интернета, на вашем компьютере, в фоне; на песню уходит около четверти часа. Кнопки в вопросах и диалогах теперь на языке приложения.
+**Что нового в 0.2.1:** Разделение готовой песни на дорожки: нажмите правой кнопкой на аудиоклип и выберите вокал и инструментал или вокал, ударные, бас и остальное. Работает без интернета, на вашем компьютере, в фоне; на песню уходит около четверти часа. Кнопки в вопросах и диалогах теперь на языке приложения.
 
 ---
 
@@ -158,4 +159,4 @@ DAWproject արտահանում՝ այլ ծրագրերում շարունակե
 
 **Բանալի բառեր:** DAW, երաժշտության ստեղծում, բիթեր, սինթեզատոր, սեքվենսեր, ձայնագրում, միքս
 
-**Ինչ նոր կա 0.2.0-ում:** Պատրաստի երգի բաժանում ուղիների․ սեղմեք մկնիկի աջ կոճակը աուդիո կլիպի վրա և ընտրեք վոկալ և նվագակցություն կամ վոկալ, թմբուկներ, բաս և մնացածը։ Աշխատում է առանց ինտերնետի, ձեր համակարգչում, ֆոնային ռեժիմում․ մեկ երգը տևում է մոտ քառորդ ժամ։ Հարցերի և պատուհանների կոճակներն այժմ հավելվածի լեզվով են։
+**Ինչ նոր կա 0.2.1-ում:** Պատրաստի երգի բաժանում ուղիների․ սեղմեք մկնիկի աջ կոճակը աուդիո կլիպի վրա և ընտրեք վոկալ և նվագակցություն կամ վոկալ, թմբուկներ, բաս և մնացածը։ Աշխատում է առանց ինտերնետի, ձեր համակարգչում, ֆոնային ռեժիմում․ մեկ երգը տևում է մոտ քառորդ ժամ։ Հարցերի և պատուհանների կոճակներն այժմ հավելվածի լեզվով են։

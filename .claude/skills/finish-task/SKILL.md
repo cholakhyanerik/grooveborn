@@ -40,7 +40,8 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
     `git push origin vX.Y.Z`: a tag never moves once pushed, so it comes last.
     **Website:** if `web/public/` or `web/wrangler.json` changed, deploy it now and check the live headers
     (`.claude/rules/web.md`): the policy must change online before the release it describes.
-11. **Store.** If the app itself changed and the change is worth a Store update, follow `store-release`
-    (when two tasks ship in one session, one release covers both).
+11. **Store.** If the app itself changed and the change is worth a Store update, follow `store-release`: its texts belong into
+    the version's commit, because the tag of step 10 sends the version to the Store (when two tasks ship in one session,
+    one release covers both).
 12. **Clean up.** Run the `cleanup` skill (rule 10).
 13. **Report** to the user in their language: what was done, the version, the commit, what's next.

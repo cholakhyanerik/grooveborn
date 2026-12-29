@@ -1,0 +1,133 @@
+# Sends a version to the Microsoft Store: tag vX.Y.Z -> MSIX -> Partner Center, which signs it, certifies it and updates the
+# app on its users' computers. How and why: .claude/rules/ci.md and packaging.md.
+# - gate: ends the run in seconds when "What's new in X.Y.Z" (store/listing.md) doesn't speak of the tag's version, or
+#   when ci.yml hasn't passed for its commit.
+# - build: the same script as on a developer's PC, then the built app separates a sound and opens its window.
+# - submit: no secret exists. The job's OIDC token is exchanged for one that Entra ID gives only to environment
+#   `store-submit` of this repository, and only tags v* may use that. So it runs nothing but our own script.
+# A run by hand on a branch (`gh workflow run store.yml --ref <branch>`) builds and checks, and sends nothing.
+# On a tag it sends the version, unless the Store has it already.
+name: Store
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: false # a submission is never cut off half-made
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read # to ask whether ci.yml passed
+    outputs:
+      store: ${{ steps.gate.outputs.store }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: store
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "::notice::$GITHUB_REF_NAME is no tag: build and check only, nothing goes to the Store"
+            echo "store=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! grep -qx "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml; then
+            echo "::error::$GITHUB_REF_NAME isn't the version in pyproject.toml"
+            exit 1
+          fi
+          /usr/bin/python3 -I -S store/submit.py --gate
+          if grep -qx "store=true" "$GITHUB_OUTPUT"; then
+            passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
+            if [ "$passed" = "0" ]; then
+              echo "::error::ci.yml hasn't passed for this commit: the build below runs no tests of its own"
+              exit 1
+            fi
+          fi
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.store == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest # makeappx comes with the image's Windows SDK
+    timeout-minutes: 30
+    # `store` holds the package's identity, and only tags v* may use it. `store-test` holds nothing.
+    environment: ${{ needs.gate.outputs.store == 'true' && 'store' || 'store-test' }}
+    env: # for every uv command here, those in build_msix.ps1 too: only what uv.lock says, on uv's own Python
+      UV_LOCKED: "1"
+      UV_MANAGED_PYTHON: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known # the newest one that the pinned action has a checksum for
+          require-checksums: true
+          enable-cache: false # never a cache in a build for users
+      - run: uv sync --no-install-project
+      # Offline: only the uv_build inside uv may build the project. One from PyPI would come without a checked hash.
+      - run: uv sync --offline
+      - name: Build the MSIX
+        shell: powershell
+        env:
+          STORE: ${{ needs.gate.outputs.store }}
+          GROOVEBORN_IDENTITY_NAME: ${{ secrets.GROOVEBORN_IDENTITY_NAME }}
+          GROOVEBORN_PUBLISHER: ${{ secrets.GROOVEBORN_PUBLISHER }}
+          GROOVEBORN_PUBLISHER_DISPLAY_NAME: ${{ secrets.GROOVEBORN_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if ($env:STORE -ne "true") {
+            $env:GROOVEBORN_IDENTITY_NAME = "Grooveborn.Test"
+            $env:GROOVEBORN_PUBLISHER = "CN=Grooveborn Test"
+            $env:GROOVEBORN_PUBLISHER_DISPLAY_NAME = "Grooveborn Test"
+          }
+          ./packaging/windows/build_msix.ps1 -SkipTests
+      - name: The app in the package separates a sound and opens its window
+        shell: powershell
+        run: uv run --no-sync python packaging/windows/smoke_test.py (Get-Item dist/*.msix).FullName
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.gate.outputs.store == 'true'
+        with:
+          name: msix
+          path: dist/*.msix
+          if-no-files-found: error
+          retention-days: 3 # long enough to start a failed `submit` again
+          compression-level: 0 # an MSIX is packed already
+
+  submit:
+    needs: [gate, build]
+    if: needs.gate.outputs.store == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: store-submit
+    concurrency: # one submission at a time, whatever the tag
+      group: store-submit
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # the token that Entra ID exchanges; this job only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: store
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: msix
+          path: ${{ runner.temp }}/msix
+      - name: Submit it to the Microsoft Store
+        env: # ids, not passwords; the tenant's would name the owner's mailbox in the public log
+          ENTRA_TENANT_ID: ${{ secrets.ENTRA_TENANT_ID }}
+          ENTRA_CLIENT_ID: ${{ secrets.ENTRA_CLIENT_ID }}
+        run: /usr/bin/python3 -I -S store/submit.py --package "$RUNNER_TEMP"/msix/Grooveborn-*-x64.msix

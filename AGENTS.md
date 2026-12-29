@@ -48,10 +48,10 @@ src/grooveborn/
   i18n.py, i18n_strings.py   tr("key") and the hy / ru / en tables
 tests/          core, engine, block time, plug-in mocks, headless UI, i18n, packaging, website, Claude tooling
 packaging/      PyInstaller spec, launch.py, windows/ (AppxManifest template, build_msix.ps1, Assets), linux/, icons
-store/          Microsoft Store listing (en/ru/hy), screenshots
+store/          Microsoft Store listing (en/ru/hy), screenshots, submit.py (sends them with the package)
 web/            the privacy-policy website (hy/ru/en): Cloudflare Workers static assets, Wrangler pinned
 .claude/        agents/, skills/, hooks/, rules/, settings.json        .agents/  how Antigravity finds them
-.github/        workflows/ci.yml, dependabot.yml
+.github/        workflows/ci.yml, store.yml (a tag sends its version to the Store), dependabot.yml
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md · THIRD_PARTY_NOTICES.md
 ```
 
@@ -200,7 +200,7 @@ Claude Code loads a rules file when it reads a file that `paths:` lists. Gemini 
 | skill | `update-deps` | rules 1–2: Python version, packages, uv, uv_build, action pins |
 | skill | `add-device` | recipe for a new effect, instrument or parameter |
 | skill | `run-app` | launch the app for the user, or headless screenshots in three languages |
-| skill | `store-release` | MSIX build, package test and submission texts |
+| skill | `store-release` | texts for the Store, the tag that sends a version there, the way by hand |
 | skill | `cleanup` | rule 10 |
 | hook | `session_start.py` | SessionStart: Python, deps, audit, uv, this file's size, one setup, unshipped work, CI, next cards |
 | hook | `guard.py` | PreToolUse: non-uv tooling, force pushes and lost-work git commands, dangerous deletes, secrets and private details in what gets committed or pushed |

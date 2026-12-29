@@ -51,8 +51,10 @@ Write-Host "Building Grooveborn $Version for $IdentityName" -ForegroundColor Cya
 
 # ---- build ---------------------------------------------------------------------------------------
 uv sync
+if ($LASTEXITCODE) { throw "uv sync failed" }
 if (-not $SkipTests) { uv run pytest; if ($LASTEXITCODE) { throw "Tests failed" } }
 uv run python packaging\make_assets.py
+if ($LASTEXITCODE) { throw "The icons couldn't be made" }
 uv run python packaging\stem_model.py  # the network of "Separate into Tracks"; downloaded and made only once
 if ($LASTEXITCODE) { throw "The separation model couldn't be made" }
 uv run pyinstaller packaging\grooveborn.spec --noconfirm --clean --distpath dist --workpath build\pyinstaller

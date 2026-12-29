@@ -29,18 +29,14 @@ Epics: `STORE` · `WEB` · `SEC` · `PERF` · `QUALITY` · `REC` · `MIDI` · `M
 
 ## In Progress
 
-_Nothing in progress._
+### GB-23 · Store: a version goes there by its tag
+`ci` · `P1` · `S` · STORE · depends on: —
+Removes the manual Partner Center step, and brings 0.2.0's tracks to the Store's users.
+- [ ] tag v0.2.1 is built, checked and submitted by `store.yml`; the CHANGELOG says "Store: submitted"
 
 ---
 
 ## To Do
-
-### GB-50 · 0.2.0 reaches the Store
-`chore` · `P1` · `XS` · STORE · depends on: —
-The package was built and checked on 2026-12-29 (`dist/Grooveborn-0.2.0.0-x64.msix`, 468 MB; gone? `build_msix.ps1` makes it
-again). The upload needs a browser that is signed in to Partner Center, which that session didn't have.
-- [ ] uploaded as a new submission, the listing imported with "What's new" in three languages (`store-release`, step 6)
-- [ ] the CHANGELOG entry of 0.2.0 says "Store: submitted"; `dist/` removed
 
 ### GB-37 · The tests of 0.1.9 on macOS
 `test` · `P2` · `XS` · XPLAT · depends on: —
@@ -164,12 +160,6 @@ closed-source products has to be signed by the owner. Its current terms are in t
 - [ ] the terms read and explained to the owner; signed by the owner, or the card dropped
 - [ ] the spec and `build_msix.ps1` let the 64-bit ASIO library in; the notices, README and the listing name ASIO again,
       with Steinberg's trademark line; tried with a real ASIO driver in the package
-
-### GB-23 · Store: automated submission from a release
-`ci` · `P3` · `S` · STORE · depends on: —
-Removes the manual Partner Center step of `store-release`.
-- [ ] Microsoft Store submission API or `msstore` CLI (pinned) in a release-only job with an environment
-      secret (or OIDC); "What's new" from the CHANGELOG
 
 ### GB-31 · MIDI import: tempo changes become the tempo lane
 `feature` · `P3` · `XS` · MIDI · depends on: —

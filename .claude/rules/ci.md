@@ -11,9 +11,21 @@ description: "Read before you open or change .github/**: GitHub Actions and Depe
 - `.github/workflows/ci.yml`: `uv sync --locked` + `uv run pytest`.
   - Push to `main`: Ubuntu + Windows. Pull requests and manual runs: + macOS.
   - Only when code-relevant paths change (`src`, `tests`, `.claude`, `.agents`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`,
-    `pyproject.toml`, `uv.lock`, `.python-version`, `packaging`, `web`, workflows). Docs-only commits and tags run nothing.
+    `pyproject.toml`, `uv.lock`, `.python-version`, `packaging`, `store`, `web`, workflows). Docs-only commits run nothing.
 - `.github/dependabot.yml`: weekly; GitHub Actions in one grouped PR; uv minor+patch in one grouped
   PR, each major in its own PR; npm in `/web` (Wrangler, `web.md`) in one PR. Their PRs run CI on all three OSes before merge.
+- `.github/workflows/store.yml`: tag `vX.Y.Z` → Microsoft Store.
+  - `gate` (seconds): goes on only if "What's new in X.Y.Z" in `store/listing.md` names the tag's version, and `ci.yml` has
+    passed for the commit. `build` (Windows, about 10 minutes): makes the model, runs `build_msix.ps1`, starts the built app
+    (`smoke_test.py`). `submit`: `store/submit.py` sends it to Partner Center and waits until it is taken in.
+  - Try a change of it before the tag: `gh workflow run store.yml --ref <branch>` builds with a test identity and sends
+    nothing. A tag never moves, so a fault in its own files (this workflow, the spec, `smoke_test.py`) can't be repaired: it
+    needs the next version, with "What's new" for that one.
+  - Environments: `store` (the package's identity) and `store-submit` (Entra's ids) are open to tags `v*` only;
+    `store-test` is empty. Tags `v*` are protected by the ruleset `release-tags`.
+  - The package is an artifact that anyone signed in to GitHub can download for 3 days: nothing private may be in it.
+  - "still on its way": the version before is in certification (hours to days). When the Store offers it, start the failed job
+    again (`gh run rerun <id> --failed`) within 3 days, while the package is kept; later the whole run.
 - After a push, check the run once: `gh run list --limit 1`, then `gh run watch <id> --exit-status`.
 
 ## Budget (rule 11: the owner runs Actions in many repositories)
@@ -30,6 +42,9 @@ description: "Read before you open or change .github/**: GitHub Actions and Depe
 - Third-party actions are pinned to a full commit SHA with a `# vX.Y.Z` comment; Dependabot bumps both.
   Look up a SHA with `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`.
 - `actions/checkout` with `persist-credentials: false`.
+- No password for the Store exists: Entra ID trusts the OIDC token of environment `store-submit` of this repository, and
+  nothing else. `id-token: write` belongs to the job `submit` alone, which runs only our own standard-library script. Its log
+  is public: never print a token, the upload address, an id or a mail address (`submit.shown()`).
 - Never use `pull_request_target` or `workflow_run` with code from a PR; never echo secrets.
 - Repo settings (on): secret scanning + push protection, Dependabot alerts and security updates,
   private vulnerability reporting (`SECURITY.md`).

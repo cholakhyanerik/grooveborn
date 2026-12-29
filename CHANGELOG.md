@@ -4,7 +4,18 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.2.1] - 2026-12-29
+
+Nothing changes in the app itself. It brings the tracks of 0.2.0 to the Microsoft Store.
+
+### Developer
+- A version goes to the Microsoft Store by itself: its tag builds the package on GitHub, checks that the built app works, and
+  submits it to Partner Center with the texts and pictures of `store/`. No password is kept anywhere (GB-23).
+- Only versions that "What's new" in `store/listing.md` speaks of are sent; for the others the run ends in seconds (GB-23).
+
 ## [0.2.0] - 2026-12-29
+
+Not submitted to the Store: 0.2.1 has everything of it.
 
 ### Added
 - **Separate into Tracks**: right-click an audio clip (or Edit → Separate into Tracks…) and a finished song becomes vocals and
@@ -381,6 +392,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[0.2.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.13...v0.2.0
 [0.1.13]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.11...v0.1.12

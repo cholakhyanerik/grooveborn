@@ -3,6 +3,21 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-29 (the Store by itself)
+
+- **A tag sends the version, not a GitHub release.** *Why:* every version gets a tag already, once CI is green; this
+  repository makes no releases. Tags `v*` can only be made by the owner's account (ruleset `release-tags`).
+- **"What's new in X.Y.Z" decides whether a version goes to the Store.** *Why:* many versions change only documents or tools.
+  An update of 470 MB that changes nothing would annoy users, and its build costs ten minutes of GitHub's Windows.
+- **The sign-in is GitHub's own (OIDC), as in the owner's other project,** and through the same Entra app, which got a second
+  credential: this repository, environment `store-submit`. *Why:* there is no password that could leak or run out. A second
+  app would be no safer: Partner Center's roles hold for the whole account.
+- **The build runs no tests of its own, but stops unless `ci.yml` has passed for the same commit.** *Why:* the same tests
+  twice cost minutes (rule 11). It does start the built app: only there a missing file shows.
+- **The package goes up in blocks of 4 MB.** *Why:* at 470 MB one piece is more than older versions of Azure's storage take,
+  and a lost connection would start it over.
+- **The app gets no updater of its own.** *Why:* the Store updates it by itself, and the app makes no network calls.
+
 ## 2026-12-29 (separating a song into tracks)
 
 - **The network is Stem Fission v1-Small (Meta, December 2026).** *Why:* it is the only good one whose authors say in plain
