@@ -32,7 +32,14 @@ Epics: `STORE` · `WEB` · `SEC` · `PERF` · `QUALITY` · `REC` · `MIDI` · `M
 ### GB-23 · Store: a version goes there by its tag
 `ci` · `P1` · `S` · STORE · depends on: —
 Removes the manual Partner Center step, and brings 0.2.0's tracks to the Store's users.
-- [ ] tag v0.2.1 is built, checked and submitted by `store.yml`; the CHANGELOG says "Store: submitted"
+Done on 2026-12-29: `store.yml`, `store/submit.py`, GitHub's environments and tag ruleset; a trial build on `main` was green.
+Waits for the owner's sign-in to Microsoft Entra (only they can do it).
+- [ ] Entra admin center → the app that wholagged's releases use → Certificates & secrets → Federated credentials: a second
+      one for this repository. Issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`,
+      subject `<sub_claim_prefix>:environment:store-submit` with the prefix from
+      `gh api repos/cholakhyanerik/grooveborn/actions/oidc/customization/sub` (it has numbers in it)
+- [ ] then `git tag v0.2.1 d32df66` (CI has passed for that commit, which the gate asks for) and push the tag: `store.yml`
+      submits it; the CHANGELOG says "Store: submitted"
 
 ---
 
