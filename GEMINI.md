@@ -31,6 +31,22 @@ The owner switches between the two. What one of them learns or changes, the othe
 - No session report at the start of a session? Then the hooks are off (Gemini: the folder isn't trusted yet), and nothing
   checks for secrets. Say so, and don't commit or push. (Subagents never get a report.)
 
+## The private copy on the owner's Google Drive
+
+What git ignores and the memory have a private copy in `dev/grooveborn` on the owner's Google Drive. One script for all projects
+makes it; it lies beside the copies. From the root of the repo:
+
+```bash
+uv run --no-project python "G:/My Drive/dev/private_sync.py" check .     # or: save, restore
+```
+
+- **Start of a session: `check`**, before anything creates files here. Files are missing because the computer is new → `restore`.
+- **End of a session: `save`**, if those files or the memory changed. Its last line goes into the report.
+- An error, or no Drive (then the script can't be opened)? Say so in the report. On another computer the letter may differ, and
+  the folder may be called «Мой диск».
+- The owner wants this copy, keys included. Never print what is in the files, never commit them, never share the folder.
+- Not in it: the network in `models/`, which `packaging/stem_model.py` makes again.
+
 ## Architecture
 
 ```

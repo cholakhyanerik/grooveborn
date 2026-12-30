@@ -4,6 +4,12 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [Unreleased]
+
+### Developer
+- What git ignores and the agents' memory have a private copy on the owner's Google Drive: `check` at the start of a session,
+  `save` at its end, `restore` on a new computer (`CLAUDE.md`, the skills `start-task` and `finish-task`).
+
 ## [0.3.0] - 2026-12-29
 
 Store: submitted on 2026-12-29.
@@ -433,6 +439,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
+[Unreleased]: https://github.com/cholakhyanerik/grooveborn/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.13...v0.2.0
