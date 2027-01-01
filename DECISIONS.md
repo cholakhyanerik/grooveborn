@@ -3,6 +3,26 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2027-01-01 (a clean computer)
+
+- **The owner's rule about clean computers is rule 20,** with its details in `docs.md`. *Why:* the numbers of the other rules stay, and
+  the section on the private copy is only one part of it.
+- **README names minimum versions, and an exact one only for Python.** *Why:* only `.python-version` asks for one exact version, and a
+  list of what happens to be installed would be out of date every week.
+- **Tests compare the section's versions of Python and Node, and the order of its steps, with the project.** *Why:* a forgotten
+  update would otherwise show only on the next clean computer.
+- **The hooks ask for `--python 3.15`, and keep `--no-config`.** *Why:* `--no-config` keeps uv's settings from changing how the guard
+  starts, but it hides `.python-version`, too. On a computer without `.venv` uv took the 3.14 of another project.
+- **The owner copies the guard's list of private details by hand, and README doesn't say from where.** *Why:* the guard lets no agent
+  touch that file, and the repo is public; the owner's own file has the command. The session report says when the list is missing.
+- **Rule 20 names the owner's file on Google Drive, although the repo is public.** *Why:* the owner asked for it, and a path is no
+  secret: nobody else can open it.
+- **The guard never lets uv download Python, the session report may.** *Why:* a download can outlast the guard's 30 seconds, and a late
+  guard lets the command through. Without Python 3.15 it blocks instead.
+- **The Linux packages for the window and the MIDI driver come from the documentation of Qt and python-rtmidi.** *Why:* Docker didn't
+  start here; CI covers the rest. The trial belongs to GB-57.
+- **Version 0.3.1 (patch), and it doesn't go to the Store.** *Why:* the app is the same.
+
 ## 2026-12-29 (epics; recording, GB-51)
 
 - **TASKS.md holds epics, by the owner's wish.** The 34 small cards became 15 epics with new ids; each names the cards it took over

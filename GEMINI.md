@@ -88,7 +88,7 @@ uv is mandatory: never pip, poetry, conda, `venv` or `requirements.txt` (the gua
 ```bash
 uv sync                                   # install exactly what uv.lock says
 uv run grooveborn                         # the app
-uv run pytest                             # all tests, offline, ~35 s (UI headless)
+uv run pytest                             # all tests, offline, 1 to 3 minutes (UI headless)
 uv add <pkg> · uv add --dev <pkg> · uv remove <pkg>       # never hand-edit dependency lists
 uv tree --outdated --depth 1 --all-groups · uv audit --preview-features audit-command
 uv version --bump patch|minor             # then the same __version__ in src/grooveborn/__init__.py
@@ -179,6 +179,15 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build_msix.ps1       
 19. **Python best practices, always:** typed, idiomatic Python 3.15; small functions with one job; dataclasses, `pathlib`
     and context managers; specific exceptions; no dead or copied code; no new lint findings. Details: `python.md`.
     *Why:* several people and AIs change this code; it stays correct only if each of them can read it at once.
+20. **A clean computer needs no guesswork.** README's section "Clean computer" says which programs and versions the project
+    needs, the commands in their order (clone, `restore` the private copy, dependencies, run) and how to check that everything
+    works. No secrets in it. *Why:* computers get formatted and replaced, and the project has to run again from the text alone.
+    - A new program, version or step: change that section in the same session (`docs.md`).
+    - The owner's new projects live in `C:\dev` and go at once into `G:\My Drive\dev\POSLE-FORMATIROVANIYA.txt`, step 3: into the
+      clone command and into the `restore` command. A deleted project comes out of both.
+    - Only GitHub and Google Drive count as copies. OneDrive doesn't.
+    - A database with other people's personal data (names, phone numbers) stays outside the project's folder: `save` would take it
+      to the Drive.
 
 ## How a task runs
 

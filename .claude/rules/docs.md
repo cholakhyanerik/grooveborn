@@ -7,17 +7,22 @@ paths:
   - "SECURITY.md"
   - "THIRD_PARTY_NOTICES.md"
 trigger: model_decision
-description: "Read before you open or change README.md, CHANGELOG.md, TASKS.md, DECISIONS.md, SECURITY.md, THIRD_PARTY_NOTICES.md: Project documents (rules 5, 7, 12, 17)"
+description: "Read before you open or change README.md, CHANGELOG.md, TASKS.md, DECISIONS.md, SECURITY.md, THIRD_PARTY_NOTICES.md: Project documents (rules 5, 7, 12, 17, 20)"
 ---
 
-# Project documents (rules 5, 7, 12, 17)
+# Project documents (rules 5, 7, 12, 17, 20)
 
 All of them are written in **English** (rule 7). The app's own texts and the Store listing are in three
 languages (`i18n.md`).
 
 ## README.md
-- Short lists and tables, no long paragraphs. Sections: what it is, features, quick start, using it,
+- Short lists and tables, no long paragraphs. Sections: what it is, features, quick start, clean computer, using it,
   project layout, Store, support, licence.
+- "Clean computer" (rule 20) takes a new computer from nothing to the running app, without guesses: the programs with their
+  versions, the commands in their order, and how to check the result. It changes in the session that changes one of them.
+  - Try a new step on a computer that doesn't have it yet: a fresh clone with an empty `UV_CACHE_DIR`, a bare `ubuntu` container.
+  - Everybody can read it: no secrets, and steps that need the owner's accounts are marked "owner only".
+  - `test_packaging.py` compares its versions with `.python-version` and Wrangler's, and the order of its steps.
 - History ("since 0.3") belongs in the CHANGELOG; the roadmap is TASKS.md.
 
 ## CHANGELOG.md

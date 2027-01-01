@@ -3,6 +3,7 @@
 - Python: `.python-version` vs the newest stable CPython installed on the system (rule 1).
 - Dependencies: outdated direct dependencies and known vulnerabilities (rules 2, 9); the uv tool itself.
 - The instruction files' size (rule 17), and that Claude and Gemini share one setup.
+- The guard's list of the owner's private details (rule 9), which a clean computer doesn't have yet.
 - Leftovers: uncommitted files and unpushed commits (rules 8, 10).
 - CI: the last workflow run (rule 11).
 - TASKS.md: the epic in progress and the next ones (rule 5).
@@ -23,7 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # `python -I` leaves the script's folder out
-lazy import sync_agents  # lazy: the other checks must run even if it is broken
+lazy import guard  # lazy: the other checks must run even if one of these is broken
+lazy import sync_agents
 
 ROOT = Path(__file__).resolve().parents[2]
 CLAUDE_MD_LIMIT = 400
@@ -94,7 +96,7 @@ def uv_status() -> str:
     except (OSError, ValueError, KeyError):
         return f"uv: {installed}"
     if version_tuple(latest) > version_tuple(installed):
-        return f"ACTION (rule 2): uv {latest} is out (installed {installed}): `py -m pip install --upgrade uv`."
+        return f"ACTION (rule 2): uv {latest} is out (installed {installed}). Run update-deps: winget or pip has to update it."
     return f"uv: {installed} (latest)"
 
 
@@ -142,6 +144,14 @@ def shared_setup_status() -> str:
             "it changed (`git diff`).")
 
 
+def private_details_status() -> str:
+    """Without its list the guard looks for none of the owner's private details, and says nothing about it."""
+    if guard.private_patterns():
+        return ""
+    return ("ACTION (rule 9): the guard has no list of the owner's private details (~/.claude/private-patterns.txt), so it looks for "
+            "none. The owner copies it back (step 3 of the file that rule 20 names); until then look through every commit for them.")
+
+
 def tasks_status() -> list[str]:
     try:
         text = (ROOT / "TASKS.md").read_text(encoding="utf-8")
@@ -167,8 +177,8 @@ def attempt(check: Callable[[], str | list[str]]) -> list[str]:
 
 
 def report() -> str:
-    checks = (python_status, deps_status, audit_status, uv_status, claude_md_status, shared_setup_status, git_status,
-              ci_status, tasks_status)
+    checks = (python_status, deps_status, audit_status, uv_status, claude_md_status, shared_setup_status,
+              private_details_status, git_status, ci_status, tasks_status)
     with ThreadPoolExecutor(max_workers=len(checks)) as pool:
         lines = [line for found in pool.map(attempt, checks) for line in found if line]
     return "\n".join(["Grooveborn session check (.claude/hooks/session_start.py):", *(f"- {line}" for line in lines)])

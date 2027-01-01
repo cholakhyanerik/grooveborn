@@ -1,8 +1,9 @@
-"""One version everywhere, and the Python pin agrees with pyproject.toml (CLAUDE.md rules 1 and 7)."""
+"""One version everywhere, and the Python pin agrees with pyproject.toml and README (CLAUDE.md rules 1, 7 and 20)."""
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -29,6 +30,34 @@ def test_python_pin_matches_requires_python():
     minor = int(major_minor.split(".")[1])
     assert PYPROJECT["project"]["requires-python"] == f">={major_minor},<3.{minor + 1}"
     assert f"Programming Language :: Python :: {major_minor}" in PYPROJECT["project"]["classifiers"]
+
+
+def _clean_computer() -> str:
+    """README's section that takes a new computer from nothing to the running app (rule 20)."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = re.search(r"^## Clean computer\n(.*?)(?=^## )", readme, re.MULTILINE | re.DOTALL)
+    assert section, 'README needs its section "Clean computer"'
+    return section.group(1)
+
+
+def test_clean_computer_names_the_versions_that_are_needed():
+    section = _clean_computer()
+    versions = dict(re.findall(r"^\| *(.+?) *\| *(.+?) *\|", section, re.MULTILINE))
+    python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    lock = json.loads((ROOT / "web" / "package-lock.json").read_text(encoding="utf-8"))
+    node = lock["packages"]["node_modules/wrangler"]["engines"]["node"].removeprefix(">=").removesuffix(".0")
+    assert versions["Python"] == python
+    assert f"Python.Python.{python.rpartition('.')[0]}" in section  # what winget installs
+    assert versions["Node.js"] == f"{node} or newer"
+
+
+def test_clean_computer_has_its_steps_in_order():
+    section = _clean_computer()
+    commands = section.partition("```powershell\n")[2].partition("```")[0]
+    steps = ["winget install", "git clone", 'private_sync.py" restore', "\nuv sync", "\nuv run grooveborn"]
+    places = [commands.find(step) for step in steps]
+    assert -1 not in places and places == sorted(places)
+    assert "uv run pytest" in section
 
 
 def test_repo_url_points_at_this_repository():

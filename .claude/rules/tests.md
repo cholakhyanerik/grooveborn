@@ -7,8 +7,8 @@ description: "Read before you open or change tests/**: Tests (rule 4)"
 
 # Tests (rule 4)
 
-- Run everything with `uv run pytest` (about 35 s). Must be green before every commit; the Stop hook
-  runs it when code changed.
+- Run everything with `uv run pytest` (1 minute on Linux, 2 to 3 on Windows). Must be green before every commit; the
+  Stop hook runs it when code changed.
 - Offline and deterministic: no network, no audio device, no real plug-ins (use `tests/mock_plugins.py`),
   fixed random seeds.
 - UI tests run headless: `tests/conftest.py` sets `QT_QPA_PLATFORM=offscreen`, and on Windows and macOS points

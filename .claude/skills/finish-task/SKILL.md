@@ -23,7 +23,8 @@ Do every step, in order, without asking the user (rules 7, 8, 12). All docs in E
    (`__version__`); `tests/test_packaging.py` checks it.
 5. **CHANGELOG.md.** New `## [x.y.z] - YYYY-MM-DD` section on top (`.claude/rules/docs.md`), lines
    written for users, ending with the epic's id. Update the compare links at the bottom.
-6. **README.md** for user-visible changes: features, shortcuts, commands, layout. Short lists only.
+6. **README.md** for user-visible changes: features, shortcuts, commands, layout. Short lists only. The project needs a new
+   program, version or step on a computer? Its section "Clean computer" says so now (rule 20).
 7. **CLAUDE.md and `.claude/rules/`** (rule 17). Record what the task taught; remove what became false.
    Details, features and pitfalls go into the matching rules file (new file: add `paths:` and a row in
    CLAUDE.md's table). CLAUDE.md itself changes only for a rule, the architecture or a pointer. Its text is in

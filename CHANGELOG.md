@@ -4,11 +4,21 @@ All notable changes to Grooveborn are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
-## [Unreleased]
+## [0.3.1] - 2027-01-01
+
+Nothing changes in the app itself, so this version isn't sent to the Microsoft Store.
 
 ### Developer
+- README has a section "Clean computer": the programs with their versions, every command in its order, and how to check the result.
+  Tests compare it with what the project really needs (`CLAUDE.md` rule 20).
 - What git ignores and the agents' memory have a private copy on the owner's Google Drive: `check` at the start of a session,
   `save` at its end, `restore` on a new computer (`CLAUDE.md`, the skills `start-task` and `finish-task`).
+- Before the first `uv sync` the agents' hooks could start on another Python than the project's, and failed without a word: in
+  Claude Code all but the guard, in Antigravity the guard, too. Now they ask for Python 3.15.
+- The session report says when the guard's list of private details is missing, as on a clean computer. Until now the guard looked
+  for none then, and nobody knew.
+- The guard also looks for private details in the name and address of the commits that a push publishes.
+- The session report no longer names a wrong command for updating a uv that winget installed.
 
 ## [0.3.0] - 2026-12-29
 
@@ -439,7 +449,7 @@ Speed
   nine effects, mixer with sends and automation, tempo automation, audio warping, VST3 and CLAP plug-ins,
   audio and MIDI recording, export to WAV/FLAC/OGG/stems/MIDI/DAWproject, UI in Armenian, Russian and English.
 
-[Unreleased]: https://github.com/cholakhyanerik/grooveborn/compare/v0.3.0...HEAD
+[0.3.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/cholakhyanerik/grooveborn/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cholakhyanerik/grooveborn/compare/v0.1.13...v0.2.0

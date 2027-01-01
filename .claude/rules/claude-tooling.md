@@ -13,23 +13,27 @@ description: "Read before you open or change .claude/**, CLAUDE.md, tests/test_c
 Gemini uses the same ones; what is different there is in `antigravity.md`.
 
 ## Hooks (`.claude/settings.json` → `.claude/hooks/`)
-- Every hook runs as `VIRTUAL_ENV= uv run --no-project --no-config --directory "${CLAUDE_PROJECT_DIR}"
-  --quiet python -I <script>`: the Python of the project's `.venv` or, when that is missing or broken, the system's.
-  On Windows the command runs in Git Bash. `-I` leaves the script's folder out of `sys.path`; hooks that import each
-  other add it.
+- Every hook runs as `VIRTUAL_ENV= uv run --no-project --no-config --python 3.15 --directory "${CLAUDE_PROJECT_DIR}"
+  --quiet python -I <script>`: the Python of the project's `.venv` or, when that is missing or broken, another 3.15.
+  Without `--python` uv takes any Python then, because `--no-config` hides `.python-version`; an older one fails at
+  `lazy import`, and nobody sees it. No 3.15 at all? `session_start.py` has the time to let uv download it; the guard has
+  `--no-python-downloads`: uv's exit code 2 blocks the command, and a guard that is late would let it through. On Windows
+  the command runs in Git Bash. `-I` leaves the script's folder out of
+  `sys.path`; hooks that import each other add it.
 - Standard library only. Read the event JSON from stdin; exit 0 = fine, exit 2 = block/feedback with
   the reason on stderr, any other code = non-blocking error. For `Stop`, exit 2 doesn't count when stderr has
   "No such file" in it, as that of a failed test may: it answers `{"decision": "block", "reason": …}` with exit 0.
 - A check that fails itself must say so, and must not take the others with it: a hook that only crashes looks like a
   passed check. What the hooks share is a `lazy import`, so a mistake in it can't switch off the hook that finds it.
 - `session_start.py` (SessionStart): Python vs system, outdated deps, `uv audit`, uv version, CLAUDE.md size,
-  whether Claude and Gemini share one setup, unshipped work, the last CI run, next epics. Its stdout
+  whether Claude and Gemini share one setup, whether the guard has its list of private details, unshipped work, the last CI
+  run, next epics. Its stdout
   goes into Claude's context; keep it short and fast (about 2 s, network checks in parallel, quiet when offline).
 - `guard.py` (PreToolUse, Bash|PowerShell): non-uv Python tooling, force pushes, deleting `main` or a
   release tag remotely, other lost-work git commands, deleting `.git`/roots/the working tree, and secrets or
   the owner's private details in what `git add/commit/push` records: file names (binary files too), added
   lines, the message (`-m`, `-F`, heredoc) and, for a push, every commit of its refs that no remote branch has
-  (`git log -p <refs> --not --remotes`). If git can't tell what is going out, the command is blocked. Secret files
+  (`git log -p <refs> --not --remotes`), with its author's name and address. If git can't tell what is going out, the command is blocked. Secret files
   include Wrangler's (`.dev.vars*`, `wrangler-account.json`, anything in `.wrangler/` or `node_modules/.cache/`);
   secret text includes Cloudflare API tokens and OAuth tokens as Wrangler's config stores them.
   - It looks at a call before the first command in it runs, so it can't see a file or commit that the call itself makes.
@@ -67,7 +71,7 @@ Gemini uses the same ones; what is different there is in `antigravity.md`.
   next to them and use the standard library (or the project via `uv run`).
 
 ## CLAUDE.md and `.claude/rules/` (rule 17)
-- CLAUDE.md, GEMINI.md and AGENTS.md hold one text: the owner's rules 1–19 with the same numbers (what and why),
+- CLAUDE.md, GEMINI.md and AGENTS.md hold one text: the owner's rules 1–20 with the same numbers (what and why),
   architecture, commands and pointers. About 200 lines; `tests/test_claude_md.py` fails above 400.
 - Details go to `.claude/rules/<topic>.md` with a `paths:` YAML list of globs (no braces); a file
   without `paths:` would load in every session. Each rules file has a row in CLAUDE.md's table, and

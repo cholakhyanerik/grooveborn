@@ -34,9 +34,11 @@ UI in Հայերեն · Русский · English</p>
 
 ## Quick start (uv)
 
+A new computer? [Clean computer](#clean-computer) has every step.
+
 ```bash
 # install uv once: https://docs.astral.sh/uv/getting-started/installation/
-uv sync                 # creates .venv with Python 3.15.3 and all dependencies
+uv sync                 # creates .venv with the right Python and all dependencies
 uv run grooveborn          # start the app
 uv run pytest           # run the test-suite
 ```
@@ -50,8 +52,70 @@ uv remove <package>     # remove a dependency
 uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 ```
 
-- MIDI keyboards work out of the box on Windows; on macOS/Linux: `uv sync --extra midi`.
-- Linux needs PortAudio: `sudo apt install libportaudio2`.
+## Clean computer
+
+From nothing to the running app. Tried on Windows 11 with a fresh clone; on Ubuntu, CI installs and tests the same way.
+
+| Program | Version | What for |
+|---|---|---|
+| Git | any current one | the code |
+| uv | 0.14 or newer | dependencies, starting, testing |
+| Python | 3.15.3 | the app; uv downloads it if the computer has none |
+| Google Drive | any current one | owner only: the private copy of what git ignores |
+| GitHub CLI | any current one | only to push, and to see CI |
+| Node.js | 22.19 or newer | only for the website in `web/` |
+| Windows SDK | any for Windows 10 or 11 | only for a Store package built by hand |
+
+**Windows**, in PowerShell:
+
+```powershell
+# 1. Programs. Afterwards close PowerShell and open it again.
+winget install Git.Git astral-sh.uv Python.Python.3.15
+
+# 2. The code. The folder's name has to stay "grooveborn".
+git clone https://github.com/cholakhyanerik/grooveborn C:\dev\grooveborn
+cd C:\dev\grooveborn
+
+# 3. Owner only, before an AI agent starts here: what git ignores, and the agents' memory.
+#    First `winget install Google.GoogleDrive`, sign in, and wait for the folder G:\My Drive\dev. Some computers give it another
+#    letter, or the name "Мой диск": then change the line.
+uv run --no-project python "G:/My Drive/dev/private_sync.py" restore .
+
+# 4. Dependencies, then the app.
+uv sync
+uv run grooveborn
+```
+
+**Does everything work?**
+
+- The window opens with the song *Grooveborn Demo*, and Space plays it.
+- `uv run pytest`: every test passes, in 1 to 3 minutes.
+- Owner only: step 3 ended with `[OK]`, and an agent's session starts with the "Grooveborn session check". A line with `ACTION` in it
+  says what is missing.
+
+**Only for some work** (open a new PowerShell after each `winget install`):
+
+- *Separate into Tracks*: `uv run python packaging/stem_model.py`, once (downloads 1.8 GB, keeps 455 MB).
+- Commits: `git config --global user.name "<name>"`, and `git config --global user.email "<address>"` with the `noreply` address from
+  GitHub → Settings → Emails. Every commit here is public, and so is the address in it.
+- Pushing: `winget install GitHub.cli`, then `gh auth login`.
+- The website: `winget install OpenJS.NodeJS.LTS`, then `npm.cmd ci --ignore-scripts --prefix web` (a clean Windows blocks plain `npm`
+  in PowerShell). To publish it, the owner signs in once: `node web/node_modules/wrangler/bin/wrangler.js login`.
+- A Store package by hand: `winget install Microsoft.WindowsSDK.10.0.28000`, then
+  [Builds and the Microsoft Store](#builds-and-the-microsoft-store).
+
+**Linux and macOS:** uv from [its installer](https://docs.astral.sh/uv/getting-started/installation/), then:
+
+```bash
+git clone https://github.com/cholakhyanerik/grooveborn
+cd grooveborn
+uv sync
+uv run grooveborn
+```
+
+- Ubuntu first: `sudo apt install git libportaudio2 libegl1 libgl1 libxkbcommon0 libxcb-cursor0`.
+- MIDI keyboards work out of the box on Windows. Elsewhere `uv sync --extra midi` builds their driver, which needs a compiler: on
+  Ubuntu `sudo apt install build-essential pkg-config libasound2-dev`, on macOS `xcode-select --install`.
 
 ## Using Grooveborn
 
@@ -70,7 +134,7 @@ uv lock --upgrade       # refresh uv.lock to the newest allowed versions
 * **Tempo automation:** show the tempo lane, click to add points (the first click also pins the current tempo at
   bar 1), drag them, right-click to delete, double-click to type an exact value.
 * **Separating a song:** right-click an audio clip → *Separate into Tracks…*. The parts come below it, the clip is muted. From
-  source, make the network's file once: `uv run python packaging/stem_model.py` (downloads 1.8 GB, keeps 455 MB).
+  source it needs the network's file once ([Clean computer](#clean-computer)).
 * **Warping:** right-click an audio clip → *Warp*. New clips remember the tempo at the place they were dropped.
 
 ## Project layout

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Requirements on the build PC:
-    * uv (https://docs.astral.sh/uv/) — Python 3.15.3 is installed by uv automatically
+    * uv (https://docs.astral.sh/uv/) — it installs the right Python by itself
     * Windows 10/11 SDK (for MakeAppx.exe): https://developer.microsoft.com/windows/downloads/windows-sdk/
 
   Values for the package identity come from Partner Center

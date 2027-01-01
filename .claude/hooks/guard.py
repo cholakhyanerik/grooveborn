@@ -3,7 +3,7 @@
 Blocked (exit code 2, the reason goes back to Claude on stderr):
 - Python tooling other than uv (rule "uv only"): pip, poetry, conda, pipenv, virtualenv, pipx,
   `python -m venv`, `uv pip install`, `uv venv`. Allowed: read-only queries (`pip list`, `--version`)
-  and `pip install --upgrade uv` (uv itself is installed with pip on this machine).
+  and `pip install --upgrade uv` (for a uv that came from pip).
 - git commands that lose work or rewrite published history (rules 4, 8): force pushes, deleting `main`
   or a release tag on the remote, `reset --hard`, `clean -x/-X`, `stash clear`, `checkout/restore .`,
   `--no-verify`.
@@ -339,7 +339,8 @@ def check_push_content(args: list[str], top: Path, unsure: bool) -> None:
     literals = private_patterns()
     commits = published_by(args, top, unsure)
     check_names(git("log", "--name-only", "--format=", *commits, cwd=top).splitlines())
-    scan_text(git("log", "--no-color", "--format=%B", *commits, cwd=top), "a commit message being pushed", literals)
+    log = git("log", "--no-color", "--format=%B%n%an %ae%n%cn %ce", *commits, cwd=top)  # names and addresses go out, too
+    scan_text(log, "a commit being pushed (its message, or the name or address in it)", literals)
     scan_diff(git("log", "-p", *DIFF, "--format=", *commits, cwd=top), literals)
 
 

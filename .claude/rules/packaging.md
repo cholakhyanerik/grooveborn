@@ -23,8 +23,8 @@ description: "Read before you open or change packaging/**, store/**, pyproject.t
 - `.python-version` = the newest stable CPython on the system (rule 1); `requires-python` is
   `>=X.Y,<X.Y+1`. `tests/test_packaging.py` checks they agree.
 - `[build-system]` requires `uv_build>=<floor>,<next minor>` and must allow the installed uv.
-- uv on this machine is installed with pip in the system Python, so `uv self update` doesn't work:
-  update it with `py -m pip install --upgrade uv` (the only pip command the guard allows).
+- uv came from winget (README, "Clean computer") or, on an older computer, from pip: `uv self update` works for neither. The
+  `update-deps` skill has the right command for each.
 
 ## Lazy imports
 - Heavy optional modules use Python 3.15 `lazy import` (or a function-level import) for a fast start.

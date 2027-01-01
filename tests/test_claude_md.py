@@ -72,7 +72,7 @@ def test_instruction_file_has_no_imports(file):
 def test_instruction_file_keeps_all_owner_rules(file):
     numbers = [int(n) for n in re.findall(r"^(\d+)\. \*\*", read(file), re.MULTILINE)]
     assert numbers == list(range(1, len(numbers) + 1)), f"{file.name}: the owner's rules must keep their numbers"
-    assert len(numbers) >= 19, f"{file.name} must keep all of the owner's rules, 1-19"
+    assert len(numbers) >= 20, f"{file.name} must keep all of the owner's rules, 1-20"
 
 
 def test_rules_files_exist():

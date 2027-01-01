@@ -13,10 +13,11 @@ uv only (the guard hook blocks other tools).
    Linux (PySide6/shiboken6, numpy, scipy are the usual blockers): `uv lock --upgrade --python X.Y` in a
    scratch copy of the repo, outside it.
 3. Supported: `uv python pin X.Y.Z`, `requires-python = ">=X.Y,<X.(Y+1)"`, `target-version` in
-   `[tool.ruff]`, the classifier, README's Python line; `uv lock`, `uv sync`. Then test (section 4).
+   `[tool.ruff]`, the classifier, `--python X.Y` in `.claude/settings.json` and `.agents/hooks.json`, README (its first
+   lines and "Clean computer"); `uv lock`, `uv sync`. Then test (section 4).
 4. Not supported yet: keep the pin, log it in DECISIONS.md, add an epic "Move to Python X.Y" under
    **Waiting** in TASKS.md (waits for: wheels of <package>).
-5. A new patch of the same minor (3.15.3 → 3.15.4): just `uv python pin 3.15.4` and test.
+5. A new patch of the same minor (3.15.3 → 3.15.4): `uv python pin 3.15.4`, README's "Clean computer", and test.
 
 ## 2. Packages (rule 2)
 1. `uv tree --outdated --depth 1 --all-groups` lists what is behind.
@@ -29,8 +30,9 @@ uv only (the guard hook blocks other tools).
    afterwards (`gh pr list`), or merge them when CI is green and nothing else is needed.
 
 ## 3. Tools
-- **uv**: `uv --version` vs PyPI; it is installed with pip in the system Python here, so update it with
-  `py -m pip install --upgrade uv` (the only pip command the guard allows).
+- **uv**: `uv --version` vs PyPI. Update it the way it was installed, or there are two of them; its path (`Get-Command uv`)
+  tells: `WinGet` → `winget upgrade -e --id astral-sh.uv`; a Python's `Scripts` → `py -m pip install --upgrade uv` (the only
+  pip command the guard allows); `.local/bin` → `uv self update`.
   `store.yml` names one exact uv and its checksum: raise both to the installed version, or its build may not know the Python
   of `.python-version`. `gh api repos/astral-sh/uv/releases/tags/<version> --jq '.assets[]|select(.name=="uv-x86_64-pc-windows-msvc.zip").digest'`,
   then try it: `gh workflow run store.yml --ref main` sends nothing.
@@ -41,6 +43,7 @@ uv only (the guard hook blocks other tools).
   `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`. Read the release notes for breaking changes.
 - **PyInstaller** (dev group): a new Qt minor may need new hooks; build once (`packaging.md`) and run
   the built app.
+- A program or version that a clean computer needs changed? README, "Clean computer" (rule 20).
 
 ## 4. Verify and ship
 `uv run pytest`, the `run-app` skill for a UI check, then `finish-task` with the changes under

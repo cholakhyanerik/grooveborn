@@ -69,7 +69,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "VIRTUAL_ENV= uv run --no-project --no-config --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/session_start.py\"",
+            "command": "VIRTUAL_ENV= uv run --no-project --no-config --python 3.15 --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/session_start.py\"",
             "timeout": 90
           }
         ]
@@ -81,7 +81,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "VIRTUAL_ENV= uv run --no-project --no-config --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.py\"",
+            "command": "VIRTUAL_ENV= uv run --no-project --no-config --python 3.15 --no-python-downloads --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.py\"",
             "timeout": 30
           }
         ]
@@ -93,7 +93,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "VIRTUAL_ENV= uv run --no-project --no-config --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/post_edit_check.py\"",
+            "command": "VIRTUAL_ENV= uv run --no-project --no-config --python 3.15 --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/post_edit_check.py\"",
             "timeout": 150
           }
         ]
@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "VIRTUAL_ENV= uv run --no-project --no-config --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/stop_check.py\"",
+            "command": "VIRTUAL_ENV= uv run --no-project --no-config --python 3.15 --directory \"${CLAUDE_PROJECT_DIR}\" --quiet python -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/stop_check.py\"",
             "timeout": 300,
             "statusMessage": "Checking tests and unshipped work"
           }

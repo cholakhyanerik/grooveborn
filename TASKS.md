@@ -139,6 +139,8 @@ P2 · platforms · depends on: — · from GB-21, GB-37
 **To do**
 - [ ] A run on macOS is green first: GitHub had no free Mac on 2026-12-24, so 0.1.9 and later were never tested there, and
       `test_a_drag_ends_when_its_release_goes_elsewhere` has a line for macOS that never ran (a temporary branch, `ci.md`)
+- [ ] README's "Clean computer" tried on a bare Ubuntu and on a Mac: the window with a screen, and `uv sync --extra midi`. Their
+      packages are from the documentation of Qt and python-rtmidi so far
 - [ ] A workflow for `release: published` (and by hand) builds the PyInstaller app with the separation network for macOS (zip of the
       `.app`) and Linux (tar.gz), starts it once (`smoke_test.py`), and attaches it. Nothing on ordinary pushes (rule 11)
 - [ ] The website and the README have a download section, with what macOS says about an app without Apple's signature

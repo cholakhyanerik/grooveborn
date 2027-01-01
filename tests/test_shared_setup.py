@@ -416,6 +416,21 @@ def test_hooks_json_works_in_this_systems_shell(monkeypatch):
     assert json.loads(proc.stdout)["decision"] == "deny"
 
 
+@pytest.mark.parametrize("file", [".claude/settings.json", ".agents/hooks.json"])
+def test_hooks_ask_for_the_projects_python(file):
+    """`--no-config` hides `.python-version` from uv: before the first `uv sync` it would take any Python it finds."""
+    minor = ".".join((ROOT / ".python-version").read_text(encoding="utf-8").split(".")[:2])
+    commands = re.findall(r'"command": "(.+)"', (ROOT / file).read_text(encoding="utf-8"))
+    assert commands and all(f"uv run --no-project --no-config --python {minor} " in command for command in commands)
+
+
+def test_the_guard_of_claude_code_waits_for_no_download():
+    """Without the project's Python uv then ends with 2 at once, which blocks the command. A late guard lets it through."""
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    (start,) = [hook["command"] for entry in settings["hooks"]["PreToolUse"] for hook in entry["hooks"]]
+    assert "guard.py" in start and " --no-python-downloads " in start
+
+
 @pytest.mark.parametrize(
     "event, decision",
     [

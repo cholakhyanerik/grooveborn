@@ -339,6 +339,15 @@ def test_push_scan_reads_commit_messages(repo):
         guard.check_command("git push")
 
 
+@pytest.mark.parametrize("who", ["user.name", "user.email"])
+def test_push_scan_reads_the_name_and_address_in_commits(repo, who):
+    """On a clean computer Git asks for them anew, and a private address would be public with the next push."""
+    _, git = repo
+    git("-c", f"{who}=secret.street5", "commit", "--allow-empty", "-m", "fine")
+    with pytest.raises(guard.Blocked, match="address"):
+        guard.check_command("git push")
+
+
 def test_push_of_clean_commits_passes(repo):
     work, git = repo
     (work / "d.txt").write_text("fine\n", encoding="utf-8")
@@ -697,6 +706,17 @@ def test_session_report_says_what_is_out_of_step(monkeypatch):
     assert text.startswith("ACTION") and "GEMINI.md" in text and "a stray file" in text
     monkeypatch.setattr(session.sync_agents, "sync", lambda root, dry: session.sync_agents.Sync(root))
     assert session.shared_setup_status() == ""
+
+
+def test_session_report_says_when_the_guard_has_no_private_details(tmp_path, monkeypatch):
+    """A clean computer doesn't have the list yet, and the guard itself says nothing about it."""
+    listed = tmp_path / "private-patterns.txt"
+    monkeypatch.setenv("GROOVEBORN_PRIVATE_PATTERNS", str(listed))
+    assert session.private_details_status().startswith("ACTION")
+    listed.write_text("# only a comment\n", encoding="utf-8")
+    assert session.private_details_status().startswith("ACTION")
+    listed.write_text("Some Street 1\n", encoding="utf-8")
+    assert session.private_details_status() == ""
 
 
 def test_session_report_names_no_runs_of_strangers(monkeypatch):

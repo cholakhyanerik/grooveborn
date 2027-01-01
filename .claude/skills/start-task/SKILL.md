@@ -8,7 +8,8 @@ argument-hint: "[GB-id]"
 
 1. Read the SessionStart report. Any `ACTION` line comes first: a red CI run, a newer Python or
    outdated dependencies (`update-deps`), unshipped work from an earlier session.
-   Then `check` the private copy (CLAUDE.md); files missing because the computer is new → `restore`.
+   Then `check` the private copy (CLAUDE.md); files missing because the computer is new → `restore`, then the rest of README's
+   "Clean computer" (rule 20). The guard's list of private details is the owner's to copy: the guard lets no agent touch it.
 2. Read `TASKS.md` (missing? create it, with the epics that lead to 1.0). Take the epic or the work named with the command. None
    named? Then the one in **In Progress**, because an earlier session was cut off, or else the first one in **To Do** whose
    `depends on` epics are all done (gone from the board). If To Do is empty, pull the top one of the Backlog. See whether
